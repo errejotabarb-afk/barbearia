@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d0f">
+<title>ERREJOTA Barbearia</title>
+<style>
+:root{--bg:#0d0d0f;--card:#1c1d21;--card2:#25262b;--line:#33353b;--txt:#ececec;--mut:#8b8e96;--gold:#d4a343;--red:#e0564f;--green:#4fbf7a}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+button.p{background:var(--gold);color:#111;border-color:var(--gold);font-weight:600}
+button.d{border-color:var(--red);color:var(--red)}
+input,select{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+h2{font-size:18px;margin-bottom:10px}
+h3{font-size:16px}
+.mut{color:var(--mut);font-size:13px}
+.gold{color:var(--gold)}
+.tag{font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);text-decoration:none;color:var(--txt)}
+.sel{border-color:var(--gold)!important;background:#2b2415!important}
+.kpi b{display:block;font-size:22px;color:var(--gold)}
+.logo{font-weight:800;font-size:20px;color:var(--gold);letter-spacing:2px;margin-bottom:14px}
+.slot{padding:10px;text-align:center}
+.rel-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
+.rel-logo{width:110px;height:auto}
+@media print{body{background:#fff;color:#111;display:block}aside,nav.bottom,.no-print{display:none!important}#app{padding:0;max-width:none}.card{background:#fff;border-color:#ccc;break-inside:avoid}.kpi b,.gold{color:#8a6414}.mut{color:#555}}
+#app{max-width:1100px;margin:0 auto;padding:16px 16px 100px;width:100%}
+aside{display:none}
+nav.bottom{position:fixed;bottom:0;left:0;right:0;background:#141519;border-top:1px solid var(--line);display:flex;padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px));z-index:9}
+nav.bottom button{background:none;border:0;padding:8px 4px;font-size:12px;color:var(--mut);flex:1}
+nav.bottom button.on{color:var(--gold)}
+@media(min-width:900px){
+ body{display:flex}
+ nav.bottom{display:none}
+ .mh{display:none}
+ aside{display:flex;flex-direction:column;gap:6px;width:230px;min-height:100vh;background:#141519;border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0}
+ aside button{background:none;border:0;text-align:left;color:var(--mut);padding:10px 12px}
+ aside button.on{background:var(--card2);color:var(--gold)}
+ #app{padding:28px 36px;flex:1;margin:0}
+}
+</style>
+</head>
+<body>
+<aside id="side"></aside>
+<main id="app"></main>
+<nav class="bottom" id="nav"></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+const sb = supabase.createClient(
+  'https://psdrvomatnihwvklcsxm.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBzZHJ2b21hdG5paHd2a2xjc3htIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMDgyNDMsImV4cCI6MjExMTg4NDI0M30.pXtJxZgk3bl5Q2WdStfaTGQNOSKRgKzotdE9iyFo17U'
+);
+const TZ='America/Sao_Paulo', BARBER_WA='5511988887777';
+const $=q=>document.querySelector(q), pad=n=>String(n).padStart(2,'0');
+const dayOf=iso=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(new Date(iso));
+const timeOf=iso=>new Intl.DateTimeFormat('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(new Date(iso));
+const today=()=>dayOf(new Date());
+const brl=v=>'R$ '+Number(v).toFixed(2).replace('.',',');
+const mesOf=d=>d.slice(0,7), fmtD=d=>`${d.slice(8)}/${d.slice(5,7)}`;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST={agendado:['Agendado','#8b8e96'],concluido:['Concluído','#4fbf7a'],cancelado:['Cancelado','#e0564f'],noshow:['No-show','#e0a13f']};
+const METODOS=[['pix','Pix'],['cartao','Cartão'],['dinheiro','Dinheiro']];
+const MENU={cliente:[['agendar','Agendar'],['meus','Meus horários']],barbeiro:[['agenda','Minha agenda'],['comissao','Comissões']],admin:[['painel','Painel'],['agenda','Agenda'],['clientes','Clientes'],['financeiro','Financeiro']]};
+let S={user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
+let RT=null;
+const svc=id=>S.services.find(s=>s.id===id), bar=id=>S.barbers.find(b=>b.id===id);
+const kp=(l,v)=>`<div class="card kpi"><span class="mut">${l}</span><b>${v}</b></div>`;
+const waLink=(sv,br,iso)=>`https://wa.me/${BARBER_WA}?text=${encodeURIComponent(`Olá! Confirmo meu agendamento na ERREJOTA: ${sv} com ${br} em ${fmtD(dayOf(iso))} às ${timeOf(iso)}.`)}`;
+
+// ---------- Dados ----------
+async function load(){
+  const r=await Promise.all([
+    sb.from('barbers').select('*').order('nome'),
+    sb.from('services').select('*').order('preco'),
+    sb.from('appointments').select('*, clients(nome,telefone), services(nome,preco,duracao_min)').order('starts_at'),
+    sb.from('payments').select('*'),
+    sb.from('expenses').select('*'),
+    S.user?.role==='admin'?sb.from('v_clientes_crm').select('*'):Promise.resolve({data:[]})
+  ]);
+  r.forEach(x=>{if(x.error)console.error(x.error)});
+  [S.barbers,S.services,S.appts,S.pays,S.exps,S.crm]=r.map(x=>x.data||[]);
+}
+function subscribe(){
+  if(RT)return;
+  RT=sb.channel('errejota').on('postgres_changes',{event:'*',schema:'public'},async()=>{await load();render()}).subscribe();
+}
+async function loadSlots(){
+  const d=S.draft;
+  if(!d.sid){S.slots=[];return render()}
+  S.slots=null; render();
+  const {data,error}=await sb.rpc('horarios_livres',{p_date:d.date,p_service:d.sid,p_barber:d.bid==='any'?null:d.bid});
+  if(error)console.error(error);
+  S.slots=error?[]:data;
+  render();
+}
+
+// ---------- Sessão ----------
+async function start(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){S.user=null;return render()}
+  const m=session.user.app_metadata||{};
+  if(m.role==='admin') S.user={role:'admin',nome:'Dono'};
+  else if(m.role==='barbeiro') S.user={role:'barbeiro',id:m.barber_id,nome:''};
+  else{
+    const {data:c}=await sb.from('clients').select('id,nome').eq('auth_user_id',session.user.id).maybeSingle();
+    if(!c){await sb.auth.signOut();S.user=null;return render()}
+    S.user={role:'cliente',id:c.id,nome:c.nome};
+  }
+  await load();
+  if(S.user.role==='barbeiro'){const b=bar(S.user.id);S.user.nome=b?b.nome:'Barbeiro'}
+  S.draft.sid=S.draft.sid||S.services[0]?.id||null;
+  S.tab=''; subscribe(); render();
+  if(S.user.role==='cliente') loadSlots();
+}
+async function signupCliente(){
+  const n=$('#sn').value.trim(), t=$('#st').value.replace(/\D/g,''), e=$('#se').value.trim(), p=$('#sp').value;
+  if(n.split(/\s+/).filter(Boolean).length<2)return alert('Informe seu nome completo (nome e sobrenome).');
+  if(!/^[0-9]{10,13}$/.test(t))return alert('Informe o WhatsApp com DDD, ex: 11988887777.');
+  if(!e)return alert('Informe seu e-mail.');
+  if(p.length<6)return alert('A senha precisa ter pelo menos 6 caracteres.');
+  const {data,error}=await sb.auth.signUp({email:e,password:p});
+  if(error)return alert('Não foi possível criar a conta: '+error.message);
+  if(!data.session)return alert('A confirmação de e-mail ainda está ativa no Supabase. Desative em Authentication > Providers > Email.');
+  const r=await sb.from('clients').insert({auth_user_id:data.user.id,nome:n,telefone:t});
+  if(r.error){await sb.auth.signOut();return alert(r.error.code==='23505'?'Este WhatsApp já está cadastrado. Entre com seu e-mail e senha ou fale com a barbearia.':'Erro ao salvar cadastro: '+r.error.message)}
+  start();
+}
+async function loginCliente(){
+  const {error}=await sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lp').value});
+  if(error)return alert('E-mail ou senha inválidos.');
+  start();
+}
+async function loginStaff(){
+  const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
+  if(error)return alert('E-mail ou senha inválidos.');
+  start();
+}
+async function logout(){
+  await sb.auth.signOut();
+  if(RT){sb.removeChannel(RT);RT=null}
+  S={...S,user:null,tab:'',flash:'',pick:null,slots:null};render();
+}
+function tab(k){S.tab=k;S.flash='';render()}
+
+// ---------- Ações ----------
+function dr(k,v){S.draft[k]=v;if(k!=='time'){S.draft.time=null;loadSlots()}else render()}
+async function book(){
+  const d=S.draft;
+  if(!d.time)return alert('Escolha um horário.');
+  const slot=S.slots.find(x=>x.hora===d.time);
+  if(!slot)return alert('Horário indisponível.');
+  const iso=`${d.date}T${d.time}:00-03:00`;
+  const {data,error}=await sb.from('appointments').insert({client_id:S.user.id,barber_id:slot.barber_id,service_id:d.sid,starts_at:iso,ends_at:iso}).select().single();
+  if(error)return alert(error.code==='23P01'?'Este horário acabou de ser ocupado. Escolha outro.':error.message);
+  const sv=svc(d.sid), br=bar(slot.barber_id);
+  S.flash=`<div class="card" style="border-color:var(--gold)"><b class="gold">Agendamento confirmado!</b><div class="mut">${fmtD(dayOf(data.starts_at))} às ${timeOf(data.starts_at)} · ${esc(br.nome)}</div><a class="tag" style="color:#4fbf7a;margin-top:8px;display:inline-block" href="${waLink(sv.nome,br.nome,data.starts_at)}" target="_blank">Enviar comprovante pelo WhatsApp</a></div>`;
+  S.tab='meus'; d.time=null;
+  await load(); loadSlots(); render();
+}
+async function act(p){
+  const r=await p;
+  if(r.error)alert(r.error.code==='23P01'?'Conflito de horário com esse profissional.':r.error.message);
+  await load(); render();
+}
+const setSt=(id,st)=>{S.pick=null;act(sb.from('appointments').update({status:st}).eq('id',id))};
+const conclude=(id,m)=>{S.pick=null;act(sb.rpc('concluir_agendamento',{p_appointment:id,p_method:m}))};
+function addExp(){
+  const desc=$('#ed').value.trim(), val=+$('#ev').value;
+  if(!desc||!(val>0))return alert('Informe descrição e valor.');
+  act(sb.from('expenses').insert({descricao:desc,valor:val}));
+}
+async function encaixe(){
+  const n=$('#wn').value.trim(), t=$('#wt').value.replace(/\D/g,''), sid=$('#ws').value, bid=$('#wb').value, time=$('#wh').value;
+  if(!n||!/^[0-9]{10,13}$/.test(t)||!time)return alert('Informe nome, telefone com DDD e horário.');
+  let {data:c}=await sb.from('clients').select('id').eq('telefone',t).maybeSingle();
+  if(!c){const r=await sb.from('clients').insert({nome:n,telefone:t}).select('id').single();if(r.error)return alert(r.error.message);c=r.data}
+  const iso=`${S.filterDate}T${time}:00-03:00`;
+  act(sb.from('appointments').insert({client_id:c.id,barber_id:bid,service_id:sid,starts_at:iso,ends_at:iso}));
+}
+
+// ---------- Cálculos ----------
+function stats(){
+  const t=today(), m=mesOf(t);
+  const sumv=a=>a.reduce((s,p)=>s+Number(p.amount),0);
+  const pd=S.pays.filter(p=>dayOf(p.paid_at)===t), pm=S.pays.filter(p=>mesOf(dayOf(p.paid_at))===m);
+  const totM=sumv(pm), desp=S.exps.filter(e=>mesOf(e.data)===m).reduce((s,e)=>s+Number(e.valor),0);
+  return {dia:sumv(pd),mes:totM,ticket:pm.length?totM/pm.length:0,atend:pm.length,despesas:desp,saldo:totM-desp};
+}
+
+// ---------- Componentes ----------
+function row(a,showBarber){
+  const sv=a.services||{}, cl=a.clients||{}, [lab,col]=ST[a.status];
+  let act='';
+  if(a.status==='agendado'){
+    act=S.pick===a.id
+      ? METODOS.map(([v,l])=>`<button class="p" onclick="conclude('${a.id}','${v}')">${l}</button>`).join('')+` <button onclick="S.pick=null;render()">Voltar</button>`
+      : `<button class="p" onclick="S.pick='${a.id}';render()">Concluir</button><button onclick="setSt('${a.id}','noshow')">No-show</button><button class="d" onclick="setSt('${a.id}','cancelado')">Cancelar</button>`;
+  }
+  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${timeOf(a.starts_at)} · ${esc(cl.nome)}</b><span class="tag" style="color:${col}">${lab}</span></div><div class="mut">${esc(sv.nome)} · ${sv.duracao_min} min${showBarber?' · '+esc(bar(a.barber_id)?.nome):''}</div><div class="row" style="margin-top:8px">${act}</div></div>`;
+}
+function encForm(list){
+  return `<div class="card" style="margin-top:16px"><h3>Encaixe (cliente sem horário marcado)</h3><div style="display:grid;gap:8px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><input id="wn" placeholder="Nome"><input id="wt" placeholder="Telefone com DDD" inputmode="tel"><select id="ws">${S.services.map(s=>`<option value="${s.id}">${esc(s.nome)}</option>`).join('')}</select><select id="wb">${list.map(b=>`<option value="${b.id}">${esc(b.nome)}</option>`).join('')}</select><input id="wh" type="time" value="${timeOf(new Date())}"><button class="p" onclick="encaixe()">Encaixar</button></div></div>`;
+}
+
+// ---------- Telas ----------
+function viewAgendar(){
+  const d=S.draft,t=today();
+  if(d.date<t)d.date=t;
+  const ss=S.services.map(s=>`<button class="${d.sid===s.id?'sel':''}" style="text-align:left" onclick="dr('sid','${s.id}')"><b>${esc(s.nome)}</b><div class="mut">${brl(s.preco)} · ${s.duracao_min} min</div></button>`).join('');
+  const bs=[{id:'any',nome:'Sem preferência'},...S.barbers].map(b=>`<button class="${d.bid===b.id?'sel':''}" onclick="dr('bid','${b.id}')">${esc(b.nome)}</button>`).join('');
+  const grid=S.slots===null?'<p class="mut">Carregando horários…</p>':S.slots.length?[...new Set(S.slots.map(x=>x.hora))].sort().map(h=>`<button class="slot ${d.time===h?'sel':''}" onclick="dr('time','${h}')">${h}</button>`).join(''):'<p class="mut">Sem horários livres neste dia.</p>';
+  const s=svc(d.sid);
+  return `<h2>Agendar</h2>
+  <div class="card"><h3>1. Serviço</h3><div class="grid" style="margin-top:10px">${ss}</div></div>
+  <div class="card"><h3>2. Profissional</h3><div class="row" style="margin-top:10px">${bs}</div></div>
+  <div class="card"><h3>3. Data e horário</h3><input type="date" min="${t}" value="${d.date}" style="margin:10px 0;width:auto" onchange="dr('date',this.value)"><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px">${grid}</div></div>
+  <div class="card"><h3>4. Resumo</h3><div class="mut" style="margin:8px 0">${esc(S.user.nome)} · ${s?esc(s.nome)+' · '+s.duracao_min+' min':'—'}</div><div class="row" style="justify-content:space-between"><b class="gold">${s?brl(s.preco):''}</b><button class="p" onclick="book()">Confirmar agendamento</button></div></div>`;
+}
+function viewMeus(){
+  const l=[...S.appts].sort((x,y)=>y.starts_at.localeCompare(x.starts_at));
+  return `<h2>Meus horários</h2>${S.flash}`+(l.map(a=>`<div class="card"><div class="row" style="justify-content:space-between"><b>${fmtD(dayOf(a.starts_at))} · ${timeOf(a.starts_at)}</b><span class="tag" style="color:${ST[a.status][1]}">${ST[a.status][0]}</span></div><div class="mut">${esc(a.services?.nome)} · ${esc(bar(a.barber_id)?.nome)} · ${brl(a.services?.preco)}</div>${a.status==='agendado'?`<div class="row" style="margin-top:8px"><button class="d" onclick="setSt('${a.id}','cancelado')">Cancelar</button><a class="tag" style="color:#4fbf7a" href="${waLink(a.services?.nome,bar(a.barber_id)?.nome,a.starts_at)}" target="_blank">Lembrete no WhatsApp</a></div>`:''}</div>`).join('')||'<p class="mut">Você ainda não tem agendamentos.</p>');
+}
+function viewAgenda(){
+  const adm=S.user.role==='admin', date=S.filterDate;
+  const dia=a=>dayOf(a.starts_at)===date;
+  const head=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Agenda</h2><input type="date" value="${date}" style="width:auto" onchange="S.filterDate=this.value;render()"></div>`;
+  let body;
+  if(adm){
+    body=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">`+S.barbers.map(b=>{const l=S.appts.filter(a=>dia(a)&&a.barber_id===b.id);return `<div><h3 class="gold" style="margin-bottom:8px">${esc(b.nome)} <span class="mut">(${l.filter(a=>a.status==='agendado').length} ativos)</span></h3>${l.map(a=>row(a,false)).join('')||'<p class="mut">Sem agendamentos.</p>'}</div>`}).join('')+`</div>`;
+  }else{
+    body=S.appts.filter(dia).map(a=>row(a,false)).join('')||'<p class="mut">Nenhum agendamento neste dia.</p>';
+  }
+  return head+body+encForm(adm?S.barbers:S.barbers.filter(b=>b.id===S.user.id));
+}
+function viewComissao(){
+  const m=mesOf(today()), ps=S.pays.filter(p=>mesOf(dayOf(p.paid_at))===m);
+  const tot=ps.reduce((s,p)=>s+Number(p.commission_amount),0), bruto=ps.reduce((s,p)=>s+Number(p.amount),0);
+  const pct=ps[0]?.commission_pct??bar(S.user.id)?.comissao_pct??0;
+  return `<h2>Minhas comissões</h2><div class="card kpi"><span class="mut">Mês atual · ${pct}% de comissão</span><b>${brl(tot)}</b><span class="mut">Faturado: ${brl(bruto)} · ${ps.length} atendimentos</span></div>`+
+    (ps.map(p=>`<div class="card row" style="justify-content:space-between"><span>${fmtD(dayOf(p.paid_at))} · ${esc(p.method)}</span><b class="gold">${brl(p.commission_amount)}</b></div>`).join('')||'<p class="mut">Sem atendimentos no mês.</p>');
+}
+function viewPainel(){
+  const k=stats(), t=today();
+  const prox=S.appts.filter(a=>dayOf(a.starts_at)===t&&a.status==='agendado').slice(0,5);
+  return `<h2>Painel</h2><div class="grid">${kp('Faturamento do dia',brl(k.dia))}${kp('Faturamento do mês',brl(k.mes))}${kp('Ticket médio',brl(k.ticket))}${kp('Atendimentos no mês',k.atend)}</div>
+  <h2 style="margin-top:18px">Próximos de hoje</h2>`+(prox.map(a=>row(a,true)).join('')||'<p class="mut">Nenhum agendamento pendente.</p>');
+}
+function viewClientes(){
+  const t=today();
+  const rows=S.crm.map(c=>({...c,dias:c.ultima_visita?Math.round((new Date(t)-new Date(dayOf(c.ultima_visita)))/864e5):null}))
+    .sort((a,b)=>(b.inativo-a.inativo)||((b.dias??9999)-(a.dias??9999)));
+  return `<h2>Clientes (CRM)</h2>`+rows.map(r=>`<div class="card row" style="justify-content:space-between"><div><b>${esc(r.nome)}</b><div class="mut">${esc(r.telefone)} · ${r.visitas} visitas · ${brl(r.total_gasto)} gastos</div><div class="mut">Última visita: ${r.ultima_visita?fmtD(dayOf(r.ultima_visita))+' ('+r.dias+' dias atrás)':'nenhuma'}</div></div>${r.inativo?'<span class="tag" style="color:var(--red)">Inativo +30 dias</span>':''}</div>`).join('')||'<p class="mut">Nenhum cliente cadastrado.</p>';
+}
+function viewFin(){
+  const k=stats(), m=mesOf(today());
+  const rec=S.pays.filter(p=>mesOf(dayOf(p.paid_at))===m).reverse();
+  const exp=S.exps.filter(e=>mesOf(e.data)===m).reverse();
+  const com=S.barbers.map(b=>{const ps=S.pays.filter(p=>p.barber_id===b.id&&mesOf(dayOf(p.paid_at))===m);return `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${esc(b.nome)} <span class="mut">(${b.comissao_pct}%)</span></span><b class="gold">${brl(ps.reduce((s,p)=>s+Number(p.commission_amount),0))}</b></div>`}).join('');
+  return `<div class="rel-head"><img src="logo.png" alt="ERREJOTA" class="rel-logo"><div style="flex:1"><h2>Relatório financeiro · ${m}</h2><div class="mut">Emitido em ${fmtD(today())}/${today().slice(0,4)}</div></div><button class="p no-print" onclick="window.print()">Imprimir / PDF</button></div>
+  <div class="grid">${kp('Receitas',brl(k.mes))}${kp('Despesas',brl(k.despesas))}${kp('Saldo',brl(k.saldo))}${kp('Ticket médio',brl(k.ticket))}</div>
+  <div class="card" style="margin-top:12px"><h3>Lançar despesa</h3><div class="row" style="margin-top:8px"><input id="ed" placeholder="Descrição (ex: aluguel)" style="flex:2;min-width:160px"><input id="ev" type="number" step="0.01" placeholder="Valor" style="flex:1;min-width:100px"><button class="p" onclick="addExp()">Lançar</button></div></div>
+  <div class="card"><h3>Comissões do mês</h3>${com}</div>
+  <div class="card"><h3>Receitas</h3>${rec.map(p=>`<div class="row" style="justify-content:space-between;padding:4px 0"><span>${fmtD(dayOf(p.paid_at))} · ${esc(p.method)} · ${esc(bar(p.barber_id)?.nome)}</span><span class="gold">+ ${brl(p.amount)}</span></div>`).join('')||'<p class="mut">Nenhuma.</p>'}</div>
+  <div class="card"><h3>Despesas</h3>${exp.map(e=>`<div class="row" style="justify-content:space-between;padding:4px 0"><span>${fmtD(e.data)} · ${esc(e.descricao)}</span><span class="mut">- ${brl(e.valor)}</span></div>`).join('')||'<p class="mut">Nenhuma.</p>'}</div>`;
+}
+const V={agendar:viewAgendar,meus:viewMeus,agenda:viewAgenda,comissao:viewComissao,painel:viewPainel,clientes:viewClientes,financeiro:viewFin};
+
+function loginView(){
+  return `<div style="max-width:420px;margin:40px auto"><img src="logo.png" alt="ERREJOTA Barbearia" style="display:block;width:240px;max-width:70%;margin:0 auto 18px">
+  <div class="card"><h3>Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button></div><details style="margin-top:12px"><summary class="gold" style="cursor:pointer">Não tenho conta: cadastrar</summary><div style="display:grid;gap:8px;margin-top:10px"><input id="sn" placeholder="Nome completo"><input id="st" placeholder="WhatsApp com DDD" inputmode="tel"><input id="se" type="email" placeholder="E-mail"><input id="sp" type="password" placeholder="Senha (mín. 6 caracteres)"><button class="p" onclick="signupCliente()">Criar conta</button></div></details></div>
+  <div class="card"><h3>Barbeiro ou Administrador</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button onclick="loginStaff()">Entrar</button></div></div></div>`;
+}
+function render(){
+  const side=$('#side'), nav=$('#nav'), app=$('#app');
+  if(!S.user){side.innerHTML='';nav.innerHTML='';app.innerHTML=loginView();return}
+  const m=MENU[S.user.role];
+  if(!m.some(x=>x[0]===S.tab))S.tab=m[0][0];
+  const items=m.map(([k,l])=>`<button class="${S.tab===k?'on':''}" onclick="tab('${k}')">${l}</button>`).join('');
+  side.innerHTML=`<img src="logo.png" alt="ERREJOTA" style="width:150px;margin:0 0 14px">${items}<div style="flex:1"></div><div class="mut" style="padding:0 12px 8px">${esc(S.user.nome)}</div><button onclick="logout()">Sair</button>`;
+  nav.innerHTML=items+`<button onclick="logout()">Sair</button>`;
+  app.innerHTML=`<div class="logo mh">ERREJOTA <span class="mut" style="font-size:12px;letter-spacing:0">· ${esc(S.user.nome)}</span></div>`+V[S.tab]();
+}
+
+render();
+start();
+</script>
+</body>
+</html>
