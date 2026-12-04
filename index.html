@@ -110,9 +110,12 @@ async function start(){
   else if(m.role==='barbeiro') S.user={role:'barbeiro',id:m.barber_id,nome:''};
   else{
     const {data:c}=await sb.from('clients').select('id,nome').eq('auth_user_id',session.user.id).maybeSingle();
-    if(!c){await sb.auth.signOut();S.user=null;render();return alert('Esta conta não tem cadastro de cliente. Crie um cadastro com outro e-mail ou fale com a barbearia.')}
+    if(!c){await sb.auth.signOut();S.user=null;return render()}
     S.user={role:'cliente',id:c.id,nome:c.nome};
   }
+  return entrar();
+}
+async function entrar(){
   await load();
   if(S.user.role==='barbeiro'){const b=bar(S.user.id);S.user.nome=b?b.nome:'Barbeiro'}
   S.draft.sid=S.draft.sid||S.services.find(s=>s.ativo)?.id||null;
@@ -128,14 +131,16 @@ async function signupCliente(){
   const {data,error}=await sb.auth.signUp({email:e,password:p});
   if(error)return alert(/already registered/i.test(error.message)?'Este e-mail já tem uma conta. Use Entrar com e-mail e senha. Se não lembrar a senha, fale com a barbearia.':'Não foi possível criar a conta: '+error.message);
   if(!data.session)return alert('A confirmação de e-mail ainda está ativa no Supabase. Desative em Authentication > Providers > Email.');
-  const r=await sb.from('clients').insert({auth_user_id:data.user.id,nome:n,telefone:t});
+  const r=await sb.from('clients').insert({auth_user_id:data.user.id,nome:n,telefone:t}).select('id,nome').single();
   if(r.error){await sb.auth.signOut();return alert(r.error.code==='23505'?'Este WhatsApp já está cadastrado. Entre com seu e-mail e senha ou fale com a barbearia.':'Erro ao salvar cadastro: '+r.error.message)}
-  start();
+  S.user={role:'cliente',id:r.data.id,nome:r.data.nome};
+  return entrar();
 }
 async function loginCliente(){
   const {error}=await sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lp').value});
   if(error)return alert('E-mail ou senha inválidos.');
-  start();
+  await start();
+  if(!S.user)alert('Esta conta não tem cadastro de cliente. Crie um cadastro com outro e-mail ou fale com a barbearia.');
 }
 async function loginStaff(){
   const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
