@@ -67,7 +67,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ST={agendado:['Agendado','#8b8e96'],concluido:['Concluído','#4fbf7a'],cancelado:['Cancelado','#e0564f'],noshow:['No-show','#e0a13f']};
 const METODOS=[['pix','Pix'],['cartao','Cartão'],['dinheiro','Dinheiro']];
 const MENU={cliente:[['agendar','Agendar'],['meus','Meus horários']],barbeiro:[['agenda','Minha agenda'],['comissao','Comissões']],admin:[['painel','Painel'],['agenda','Agenda'],['clientes','Clientes'],['financeiro','Financeiro']]};
-let S={editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
+let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
 let RT=null;
 const svc=id=>S.services.find(s=>s.id===id), bar=id=>S.barbers.find(b=>b.id===id);
 const kp=(l,v)=>`<div class="card kpi"><span class="mut">${l}</span><b>${v}</b></div>`;
@@ -85,6 +85,7 @@ async function load(){
   ]);
   r.forEach(x=>{if(x.error)console.error(x.error)});
   [S.barbers,S.services,S.appts,S.pays,S.exps,S.crm]=r.map(x=>x.data||[]);
+  S.disp=(await sb.from('barber_disponibilidade').select('*')).data||[];
 }
 function subscribe(){
   if(RT)return;
@@ -236,7 +237,7 @@ function viewAgenda(){
   }else{
     body=S.appts.filter(dia).map(a=>row(a,false)).join('')||'<p class="mut">Nenhum agendamento neste dia.</p>';
   }
-  return (adm?servicosAdmin()+barbeirosAdmin():'')+head+body+encForm(adm?S.barbers:S.barbers.filter(b=>b.id===S.user.id));
+  return (adm?'<img src="logo.png" alt="ERREJOTA" style="display:block;width:150px;max-width:50%;margin:0 auto 16px">'+servicosAdmin()+barbeirosAdmin():'')+head+body+encForm(adm?S.barbers:S.barbers.filter(b=>b.id===S.user.id));
 }
 function viewComissao(){
   const m=mesOf(today()), ps=S.pays.filter(p=>mesOf(dayOf(p.paid_at))===m);
@@ -296,7 +297,7 @@ function barbeirosAdmin(){
     const b=f==='new'?{nome:'',telefone:'',comissao_pct:40,comissao_tipo:'percentual',comissao_fixa:0,ativo:true,foto_url:null}:bar(f);
     form=`<div class="card" style="border-color:var(--gold)"><h3>${f==='new'?'Novo barbeiro':'Editar barbeiro'}</h3><div style="display:grid;gap:8px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><input id="bn" placeholder="Nome" value="${esc(b.nome)}"><input id="bt" placeholder="Telefone com DDD" inputmode="tel" value="${esc(b.telefone||'')}"><select id="bc-tipo"><option value="percentual" ${b.comissao_tipo!=='fixo'?'selected':''}>Percentual (%)</option><option value="fixo" ${b.comissao_tipo==='fixo'?'selected':''}>Valor fixo por corte (R$)</option></select><input id="bc" type="number" min="0" max="100" step="0.5" placeholder="Comissão %" value="${b.comissao_pct}"><input id="bf-fixo" type="number" min="0" step="0.01" placeholder="Valor fixo por corte (R$)" value="${b.comissao_fixa||0}"><button type="button" onclick="zerarComissao()">Zerar comissão</button><label class="row"><input id="ba" type="checkbox" ${b.ativo?'checked':''} style="width:auto"> Ativo (aparece para clientes)</label><input id="bf" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="row" style="margin-top:12px">${b.foto_url?avatar(b,72):'<span class="mut">Sem foto</span>'}<span class="mut" style="flex:1">Foto de até 2 MB (PNG, JPG ou WEBP). Se não enviar uma nova, a atual é mantida.</span></div><div class="row" style="margin-top:12px"><button class="p" onclick="salvarBarbeiro()">Salvar</button><button onclick="S.editB=null;render()">Cancelar</button>${f!=='new'?`<button class="d" style="margin-left:auto" onclick="excluirItem('barbeiro','${f}')">Excluir</button>`:''}</div></div>`;
   }
-  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Barbeiros</h3><button class="p" onclick="S.editB='new';render()">+ Novo barbeiro</button></div>${form}<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-bottom:18px">${S.barbers.map(b=>`<div class="card row" style="flex-wrap:nowrap">${avatar(b,48)}<div style="flex:1"><b>${esc(b.nome)}</b>${b.ativo?'':' <span class="tag">inativo</span>'}<div class="mut">${b.comissao_tipo==='fixo'?brl(b.comissao_fixa)+' por corte':b.comissao_pct+'% comissão'}</div></div><button onclick="S.editB='${b.id}';render()">Editar</button><button onclick="toggleAtivo('barbeiro','${b.id}')">${b.ativo?'Inativar':'Ativar'}</button></div>`).join('')}</div>`;
+  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Barbeiros</h3><button class="p" onclick="S.editB='new';render()">+ Novo barbeiro</button></div>${form}${S.editDisp?dispForm(S.editDisp):''}<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-bottom:18px">${S.barbers.map(b=>`<div class="card row" style="flex-wrap:nowrap">${avatar(b,48)}<div style="flex:1"><b>${esc(b.nome)}</b>${b.ativo?'':' <span class="tag">inativo</span>'}<div class="mut">${b.comissao_tipo==='fixo'?brl(b.comissao_fixa)+' por corte':b.comissao_pct+'% comissão'}</div></div><button onclick="S.editB='${b.id}';render()">Editar</button><button onclick="S.editDisp='${b.id}';render()">Horários</button><button onclick="toggleAtivo('barbeiro','${b.id}')">${b.ativo?'Inativar':'Ativar'}</button></div>`).join('')}</div>`;
 }
 const svcThumb=(s,w=56)=>s.imagem_url?`<img src="${esc(s.imagem_url)}" alt="${esc(s.nome)}" style="width:${w}px;height:${w}px;border-radius:10px;object-fit:cover;flex:none">`:`<span style="width:${w}px;height:${w}px;border-radius:10px;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--gold);font-size:${Math.round(w/2.4)}px">&#9986;</span>`;
 async function salvarServico(){
@@ -348,6 +349,27 @@ async function toggleAtivo(tipo,id){
   await act(sb.from(isServ?'services':'barbers').update({ativo:novo}).eq('id',id));
 }
 function zerarComissao(){$('#bc').value=0;$('#bf-fixo').value=0;$('#bc-tipo').value='percentual'}
+const DIAS=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+function dispForm(id){
+  const b=bar(id);
+  const rows=DIAS.map((nome,i)=>{const r=S.disp.find(x=>x.barber_id===id&&x.dia_semana===i);
+    return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><label class="row" style="width:130px"><input type="checkbox" id="dc${i}" ${r?'checked':''} style="width:auto"> ${nome}</label><input type="time" id="di${i}" value="${r?r.inicio.slice(0,5):'09:00'}" style="width:auto"><span class="mut">às</span><input type="time" id="df${i}" value="${r?r.fim.slice(0,5):'19:00'}" style="width:auto"></div>`;
+  }).join('');
+  return `<div class="card" style="border-color:var(--gold)"><h3>Disponibilidade · ${esc(b.nome)}</h3><p class="mut" style="margin:6px 0 10px">Marque os dias em que ${esc(b.nome)} atende e o horário de início e fim. O almoço (12h–13h) é bloqueado automaticamente.</p>${rows}<div class="row" style="margin-top:12px"><button class="p" onclick="salvarDisp('${id}')">Salvar disponibilidade</button><button onclick="S.editDisp=null;render()">Fechar</button></div></div>`;
+}
+async function salvarDisp(id){
+  const linhas=[];
+  for(let i=0;i<7;i++){
+    if(!$('#dc'+i).checked)continue;
+    const ini=$('#di'+i).value, fim=$('#df'+i).value;
+    if(!ini||!fim||fim<=ini)return alert(`Confira o horário de ${DIAS[i]}: o fim precisa ser depois do início.`);
+    linhas.push({barber_id:id,dia_semana:i,inicio:ini,fim:fim});
+  }
+  const del=await sb.from('barber_disponibilidade').delete().eq('barber_id',id);
+  if(del.error)return alert('Erro ao salvar: '+del.error.message);
+  if(linhas.length){const ins=await sb.from('barber_disponibilidade').insert(linhas);if(ins.error)return alert('Erro ao salvar: '+ins.error.message)}
+  S.editDisp=null; await load(); render();
+}
 const V={agendar:viewAgendar,meus:viewMeus,agenda:viewAgenda,comissao:viewComissao,painel:viewPainel,clientes:viewClientes,financeiro:viewFin};
 
 function loginView(){
