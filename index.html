@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0d0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ERREJOTA">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 <title>ERREJOTA Barbearia</title>
 <style>
 :root{--bg:#0d0d0f;--card:#1c1d21;--card2:#25262b;--line:#33353b;--txt:#ececec;--mut:#8b8e96;--gold:#d4a343;--red:#e0564f;--green:#4fbf7a}
@@ -67,6 +73,23 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ST={agendado:['Agendado','#8b8e96'],concluido:['Concluído','#4fbf7a'],cancelado:['Cancelado','#e0564f'],noshow:['No-show','#e0a13f']};
 const METODOS=[['pix','Pix'],['cartao','Cartão'],['dinheiro','Dinheiro']];
 const MENU={cliente:[['agendar','Agendar'],['meus','Meus horários']],barbeiro:[['agenda','Minha agenda'],['comissao','Comissões']],admin:[['painel','Painel'],['agenda','Agenda'],['clientes','Clientes'],['financeiro','Financeiro']]};
+let installPrompt=null;
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event});
+window.addEventListener('appinstalled',()=>{installPrompt=null});
+async function instalarApp(){
+  const instalado=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  if(instalado)return alert('O aplicativo já está instalado neste dispositivo.');
+  if(installPrompt){
+    const prompt=installPrompt; installPrompt=null;
+    await prompt.prompt();
+    const escolha=await prompt.userChoice;
+    if(escolha.outcome==='accepted')return;
+  }
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(ios)return alert('Para instalar no iPhone ou iPad:\n1. Abra este site no Safari.\n2. Toque em Compartilhar.\n3. Escolha “Adicionar à Tela de Início”.');
+  if(/android/i.test(navigator.userAgent))return alert('No Android, abra o menu ⋮ do Chrome e escolha “Instalar app” ou “Adicionar à tela inicial”.');
+  alert('Abra este site no navegador do seu celular e use o menu “Instalar app” ou “Adicionar à tela inicial”.');
+}
 let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,slotError:'',barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
 let RT=null;
 const svc=id=>S.services.find(s=>s.id===id), bar=id=>S.barbers.find(b=>b.id===id);
@@ -403,7 +426,7 @@ const V={agendar:viewAgendar,meus:viewMeus,agenda:viewAgenda,comissao:viewComiss
 
 function loginView(){
   return `<div style="max-width:420px;margin:40px auto"><img src="logo.png" alt="ERREJOTA Barbearia" style="display:block;width:240px;max-width:70%;margin:0 auto 18px">
-  <div class="card"><h3>Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button><button onclick="reenviarConfirmacao()">Reenviar confirmação</button></div><details style="margin-top:12px"><summary class="gold" style="cursor:pointer">Não tenho conta: cadastrar</summary><div style="display:grid;gap:8px;margin-top:10px"><input id="sn" placeholder="Nome completo"><input id="st" placeholder="WhatsApp com DDD" inputmode="tel"><input id="se" type="email" placeholder="E-mail"><input id="sp" type="password" placeholder="Senha (mín. 6 caracteres)"><button class="p" onclick="signupCliente()">Criar conta</button></div></details></div>
+  <div class="card"><h3>Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button><button onclick="reenviarConfirmacao()">Reenviar confirmação</button><button onclick="instalarApp()">Instalar aplicativo</button></div><details style="margin-top:12px"><summary class="gold" style="cursor:pointer">Não tenho conta: cadastrar</summary><div style="display:grid;gap:8px;margin-top:10px"><input id="sn" placeholder="Nome completo"><input id="st" placeholder="WhatsApp com DDD" inputmode="tel"><input id="se" type="email" placeholder="E-mail"><input id="sp" type="password" placeholder="Senha (mín. 6 caracteres)"><button class="p" onclick="signupCliente()">Criar conta</button></div></details></div>
   <div class="card"><h3>Barbeiro ou Administrador</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button onclick="loginStaff()">Entrar</button></div></div></div>`;
 }
 function render(){
@@ -419,6 +442,9 @@ function render(){
 
 render();
 start();
+if('serviceWorker' in navigator && window.isSecureContext){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js').catch(error=>console.warn('Não foi possível registrar o app:',error)));
+}
 </script>
 </body>
 </html>
