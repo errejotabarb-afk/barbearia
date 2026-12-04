@@ -67,7 +67,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ST={agendado:['Agendado','#8b8e96'],concluido:['Concluído','#4fbf7a'],cancelado:['Cancelado','#e0564f'],noshow:['No-show','#e0a13f']};
 const METODOS=[['pix','Pix'],['cartao','Cartão'],['dinheiro','Dinheiro']];
 const MENU={cliente:[['agendar','Agendar'],['meus','Meus horários']],barbeiro:[['agenda','Minha agenda'],['comissao','Comissões']],admin:[['painel','Painel'],['agenda','Agenda'],['clientes','Clientes'],['financeiro','Financeiro']]};
-let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
+let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,slotError:'',barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
 let RT=null;
 const svc=id=>S.services.find(s=>s.id===id), bar=id=>S.barbers.find(b=>b.id===id);
 const kp=(l,v)=>`<div class="card kpi"><span class="mut">${l}</span><b>${v}</b></div>`;
@@ -93,10 +93,11 @@ function subscribe(){
 }
 async function loadSlots(){
   const d=S.draft;
-  if(!d.sid){S.slots=[];return render()}
+  if(!d.sid){S.slots=[];S.slotError='';return render()}
+  S.slotError='';
   S.slots=null; render();
   const {data,error}=await sb.rpc('horarios_livres',{p_date:d.date,p_service:d.sid,p_barber:d.bid==='any'?null:d.bid});
-  if(error)console.error(error);
+  if(error){console.error(error);S.slotError=error.message||'Erro ao consultar a disponibilidade.'}
   S.slots=error?[]:data;
   render();
 }
@@ -109,8 +110,21 @@ async function start(){
   if(m.role==='admin') S.user={role:'admin',nome:'Dono'};
   else if(m.role==='barbeiro') S.user={role:'barbeiro',id:m.barber_id,nome:''};
   else{
-    const {data:c}=await sb.from('clients').select('id,nome').eq('auth_user_id',session.user.id).maybeSingle();
-    if(!c){await sb.auth.signOut();S.user=null;return render()}
+    let {data:c,error}=await sb.from('clients').select('id,nome').eq('auth_user_id',session.user.id).maybeSingle();
+    if(error){await sb.auth.signOut();S.user=null;render();return alert('Não foi possível carregar seu cadastro: '+error.message)}
+    if(!c){
+      const meta=session.user.user_metadata||{};
+      const nome=String(meta.nome||'').trim(), telefone=String(meta.telefone||'').replace(/\D/g,'');
+      if(nome.split(/\s+/).filter(Boolean).length<2||!/^[0-9]{10,13}$/.test(telefone)){
+        await sb.auth.signOut();S.user=null;render();return alert('Não encontramos seu cadastro de cliente. Faça um novo cadastro ou fale com a barbearia.');
+      }
+      const criado=await sb.from('clients').insert({auth_user_id:session.user.id,nome,telefone}).select('id,nome').single();
+      if(criado.error){
+        await sb.auth.signOut();S.user=null;render();
+        return alert(criado.error.code==='23505'?'Este WhatsApp já está cadastrado em outra conta. Fale com a barbearia para vincular seu acesso.':'Não foi possível concluir seu cadastro: '+criado.error.message);
+      }
+      c=criado.data;
+    }
     S.user={role:'cliente',id:c.id,nome:c.nome};
   }
   return entrar();
@@ -128,9 +142,9 @@ async function signupCliente(){
   if(!/^[0-9]{10,13}$/.test(t))return alert('Informe o WhatsApp com DDD, ex: 11988887777.');
   if(!e)return alert('Informe seu e-mail.');
   if(p.length<6)return alert('A senha precisa ter pelo menos 6 caracteres.');
-  const {data,error}=await sb.auth.signUp({email:e,password:p});
+  const {data,error}=await sb.auth.signUp({email:e,password:p,options:{data:{nome:n,telefone:t}}});
   if(error)return alert(/already registered/i.test(error.message)?'Este e-mail já tem uma conta. Use Entrar com e-mail e senha. Se não lembrar a senha, fale com a barbearia.':'Não foi possível criar a conta: '+error.message);
-  if(!data.session)return alert('A confirmação de e-mail ainda está ativa no Supabase. Desative em Authentication > Providers > Email.');
+  if(!data.session)return alert('Enviamos um link de confirmação para seu e-mail. Depois de confirmar, volte ao app e entre com seu e-mail e senha para concluir o cadastro e agendar.');
   const r=await sb.from('clients').insert({auth_user_id:data.user.id,nome:n,telefone:t}).select('id,nome').single();
   if(r.error){await sb.auth.signOut();return alert(r.error.code==='23505'?'Este WhatsApp já está cadastrado. Entre com seu e-mail e senha ou fale com a barbearia.':'Erro ao salvar cadastro: '+r.error.message)}
   S.user={role:'cliente',id:r.data.id,nome:r.data.nome};
@@ -220,7 +234,7 @@ function viewAgendar(){
   if(d.date<t)d.date=t;
   const ss=S.services.filter(s=>s.ativo).map(s=>`<button class="${d.sid===s.id?'sel':''}" style="text-align:left;display:flex;gap:10px;align-items:center" onclick="dr('sid','${s.id}')">${svcThumb(s,56)}<div><b>${esc(s.nome)}</b><div class="mut">${brl(s.preco)} · ${s.duracao_min} min</div></div></button>`).join('');
   const bs=[{id:'any',nome:'Sem preferência',foto_url:null},...S.barbers.filter(b=>b.ativo)].map(b=>`<button class="${d.bid===b.id?'sel':''}" style="display:flex;align-items:center;gap:8px" onclick="dr('bid','${b.id}')">${b.id==='any'?'':avatar(b,36)}${esc(b.nome)}</button>`).join('');
-  const grid=S.slots===null?'<p class="mut">Carregando horários…</p>':S.slots.length?[...new Set(S.slots.map(x=>x.hora))].sort().map(h=>`<button class="slot ${d.time===h?'sel':''}" onclick="dr('time','${h}')">${h}</button>`).join(''):'<p class="mut">Sem horários livres neste dia.</p>';
+  const grid=S.slots===null?'<p class="mut">Carregando horários…</p>':S.slotError?`<p style="color:var(--red)">Não foi possível consultar os horários: ${esc(S.slotError)}</p>`:S.slots.length?[...new Set(S.slots.map(x=>x.hora))].sort().map(h=>`<button class="slot ${d.time===h?'sel':''}" onclick="dr('time','${h}')">${h}</button>`).join(''):'<p class="mut">Sem horários livres neste dia.</p>';
   const s=svc(d.sid);
   return `<h2>Agendar</h2>
   <div class="card"><h3>1. Serviço</h3><div class="grid" style="margin-top:10px">${ss}</div></div>
