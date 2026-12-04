@@ -242,7 +242,7 @@ function viewComissao(){
   const m=mesOf(today()), ps=S.pays.filter(p=>mesOf(dayOf(p.paid_at))===m);
   const tot=ps.reduce((s,p)=>s+Number(p.commission_amount),0), bruto=ps.reduce((s,p)=>s+Number(p.amount),0);
   const pct=ps[0]?.commission_pct??bar(S.user.id)?.comissao_pct??0;
-  return `<h2>Minhas comissões</h2><div class="card kpi"><span class="mut">Mês atual · ${pct}% de comissão</span><b>${brl(tot)}</b><span class="mut">Faturado: ${brl(bruto)} · ${ps.length} atendimentos</span></div>`+
+  return `<h2>Minhas comissões</h2><div class="card kpi"><span class="mut">Mês atual · ${bar(S.user.id)?.comissao_tipo==='fixo'?brl(bar(S.user.id).comissao_fixa)+' por corte':pct+'% de comissão'}</span><b>${brl(tot)}</b><span class="mut">Faturado: ${brl(bruto)} · ${ps.length} atendimentos</span></div>`+
     (ps.map(p=>`<div class="card row" style="justify-content:space-between"><span>${fmtD(dayOf(p.paid_at))} · ${esc(p.method)}</span><b class="gold">${brl(p.commission_amount)}</b></div>`).join('')||'<p class="mut">Sem atendimentos no mês.</p>');
 }
 function viewPainel(){
@@ -261,7 +261,7 @@ function viewFin(){
   const k=stats(), m=mesOf(today());
   const rec=S.pays.filter(p=>mesOf(dayOf(p.paid_at))===m).reverse();
   const exp=S.exps.filter(e=>mesOf(e.data)===m).reverse();
-  const com=S.barbers.map(b=>{const ps=S.pays.filter(p=>p.barber_id===b.id&&mesOf(dayOf(p.paid_at))===m);return `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${esc(b.nome)} <span class="mut">(${b.comissao_pct}%)</span></span><b class="gold">${brl(ps.reduce((s,p)=>s+Number(p.commission_amount),0))}</b></div>`}).join('');
+  const com=S.barbers.map(b=>{const ps=S.pays.filter(p=>p.barber_id===b.id&&mesOf(dayOf(p.paid_at))===m);return `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${esc(b.nome)} <span class="mut">(${b.comissao_tipo==='fixo'?brl(b.comissao_fixa)+'/corte':b.comissao_pct+'%'})</span></span><b class="gold">${brl(ps.reduce((s,p)=>s+Number(p.commission_amount),0))}</b></div>`}).join('');
   return `<div class="rel-head"><img src="logo.png" alt="ERREJOTA" class="rel-logo"><div style="flex:1"><h2>Relatório financeiro · ${m}</h2><div class="mut">Emitido em ${fmtD(today())}/${today().slice(0,4)}</div></div><button class="p no-print" onclick="window.print()">Imprimir / PDF</button></div>
   <div class="grid">${kp('Receitas',brl(k.mes))}${kp('Despesas',brl(k.despesas))}${kp('Saldo',brl(k.saldo))}${kp('Ticket médio',brl(k.ticket))}</div>
   <div class="card" style="margin-top:12px"><h3>Lançar despesa</h3><div class="row" style="margin-top:8px"><input id="ed" placeholder="Descrição (ex: aluguel)" style="flex:2;min-width:160px"><input id="ev" type="number" step="0.01" placeholder="Valor" style="flex:1;min-width:100px"><button class="p" onclick="addExp()">Lançar</button></div></div>
@@ -271,9 +271,10 @@ function viewFin(){
 }
 const avatar=(b,s=40)=>b.foto_url?`<img src="${esc(b.foto_url)}" alt="${esc(b.nome)}" style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover;flex:none">`:`<span style="width:${s}px;height:${s}px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--gold);font-weight:700">${esc((b.nome||'?')[0])}</span>`;
 async function salvarBarbeiro(){
-  const id=S.editB, nome=$('#bn').value.trim(), tel=$('#bt').value.replace(/\D/g,''), pct=+$('#bc').value, ativo=$('#ba').checked, file=$('#bf').files[0];
+  const id=S.editB, nome=$('#bn').value.trim(), tel=$('#bt').value.replace(/\D/g,''), pct=+$('#bc').value, tipo=$('#bc-tipo').value, fixo=+$('#bf-fixo').value||0, ativo=$('#ba').checked, file=$('#bf').files[0];
   if(nome.length<2)return alert('Informe o nome do barbeiro.');
-  if(!(pct>=0&&pct<=100))return alert('A comissão precisa estar entre 0 e 100.');
+  if(!(pct>=0&&pct<=100))return alert('A comissão percentual precisa estar entre 0 e 100.');
+  if(!(fixo>=0))return alert('O valor fixo por corte não pode ser negativo.');
   let foto=id==='new'?null:(bar(id)?.foto_url||null);
   if(file){
     if(file.size>2*1024*1024)return alert('A foto precisa ter no máximo 2 MB.');
@@ -283,7 +284,7 @@ async function salvarBarbeiro(){
     if(up.error)return alert('Erro ao enviar a foto: '+up.error.message);
     foto=sb.storage.from('barbeiros').getPublicUrl(path).data.publicUrl;
   }
-  const dados={nome,telefone:tel||null,comissao_pct:pct,ativo,foto_url:foto};
+  const dados={nome,telefone:tel||null,comissao_tipo:tipo,comissao_pct:tipo==='percentual'?pct:0,comissao_fixa:tipo==='fixo'?fixo:0,ativo,foto_url:foto};
   S.editB=null;
   if(id==='new')await act(sb.from('barbers').insert(dados));
   else await act(sb.from('barbers').update(dados).eq('id',id));
@@ -292,10 +293,10 @@ function barbeirosAdmin(){
   const f=S.editB;
   let form='';
   if(f){
-    const b=f==='new'?{nome:'',telefone:'',comissao_pct:40,ativo:true,foto_url:null}:bar(f);
-    form=`<div class="card" style="border-color:var(--gold)"><h3>${f==='new'?'Novo barbeiro':'Editar barbeiro'}</h3><div style="display:grid;gap:8px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><input id="bn" placeholder="Nome" value="${esc(b.nome)}"><input id="bt" placeholder="Telefone com DDD" inputmode="tel" value="${esc(b.telefone||'')}"><input id="bc" type="number" min="0" max="100" step="0.5" placeholder="Comissão %" value="${b.comissao_pct}"><label class="row"><input id="ba" type="checkbox" ${b.ativo?'checked':''} style="width:auto"> Ativo (aparece para clientes)</label><input id="bf" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="row" style="margin-top:12px">${b.foto_url?avatar(b,72):'<span class="mut">Sem foto</span>'}<span class="mut" style="flex:1">Foto de até 2 MB (PNG, JPG ou WEBP). Se não enviar uma nova, a atual é mantida.</span></div><div class="row" style="margin-top:12px"><button class="p" onclick="salvarBarbeiro()">Salvar</button><button onclick="S.editB=null;render()">Cancelar</button>${f!=='new'?`<button class="d" style="margin-left:auto" onclick="excluirItem('barbeiro','${f}')">Excluir</button>`:''}</div></div>`;
+    const b=f==='new'?{nome:'',telefone:'',comissao_pct:40,comissao_tipo:'percentual',comissao_fixa:0,ativo:true,foto_url:null}:bar(f);
+    form=`<div class="card" style="border-color:var(--gold)"><h3>${f==='new'?'Novo barbeiro':'Editar barbeiro'}</h3><div style="display:grid;gap:8px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><input id="bn" placeholder="Nome" value="${esc(b.nome)}"><input id="bt" placeholder="Telefone com DDD" inputmode="tel" value="${esc(b.telefone||'')}"><select id="bc-tipo"><option value="percentual" ${b.comissao_tipo!=='fixo'?'selected':''}>Percentual (%)</option><option value="fixo" ${b.comissao_tipo==='fixo'?'selected':''}>Valor fixo por corte (R$)</option></select><input id="bc" type="number" min="0" max="100" step="0.5" placeholder="Comissão %" value="${b.comissao_pct}"><input id="bf-fixo" type="number" min="0" step="0.01" placeholder="Valor fixo por corte (R$)" value="${b.comissao_fixa||0}"><button type="button" onclick="zerarComissao()">Zerar comissão</button><label class="row"><input id="ba" type="checkbox" ${b.ativo?'checked':''} style="width:auto"> Ativo (aparece para clientes)</label><input id="bf" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="row" style="margin-top:12px">${b.foto_url?avatar(b,72):'<span class="mut">Sem foto</span>'}<span class="mut" style="flex:1">Foto de até 2 MB (PNG, JPG ou WEBP). Se não enviar uma nova, a atual é mantida.</span></div><div class="row" style="margin-top:12px"><button class="p" onclick="salvarBarbeiro()">Salvar</button><button onclick="S.editB=null;render()">Cancelar</button>${f!=='new'?`<button class="d" style="margin-left:auto" onclick="excluirItem('barbeiro','${f}')">Excluir</button>`:''}</div></div>`;
   }
-  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Barbeiros</h3><button class="p" onclick="S.editB='new';render()">+ Novo barbeiro</button></div>${form}<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-bottom:18px">${S.barbers.map(b=>`<div class="card row" style="flex-wrap:nowrap">${avatar(b,48)}<div style="flex:1"><b>${esc(b.nome)}</b>${b.ativo?'':' <span class="tag">inativo</span>'}<div class="mut">${b.comissao_pct}% comissão</div></div><button onclick="S.editB='${b.id}';render()">Editar</button><button onclick="toggleAtivo('barbeiro','${b.id}')">${b.ativo?'Inativar':'Ativar'}</button></div>`).join('')}</div>`;
+  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Barbeiros</h3><button class="p" onclick="S.editB='new';render()">+ Novo barbeiro</button></div>${form}<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-bottom:18px">${S.barbers.map(b=>`<div class="card row" style="flex-wrap:nowrap">${avatar(b,48)}<div style="flex:1"><b>${esc(b.nome)}</b>${b.ativo?'':' <span class="tag">inativo</span>'}<div class="mut">${b.comissao_tipo==='fixo'?brl(b.comissao_fixa)+' por corte':b.comissao_pct+'% comissão'}</div></div><button onclick="S.editB='${b.id}';render()">Editar</button><button onclick="toggleAtivo('barbeiro','${b.id}')">${b.ativo?'Inativar':'Ativar'}</button></div>`).join('')}</div>`;
 }
 const svcThumb=(s,w=56)=>s.imagem_url?`<img src="${esc(s.imagem_url)}" alt="${esc(s.nome)}" style="width:${w}px;height:${w}px;border-radius:10px;object-fit:cover;flex:none">`:`<span style="width:${w}px;height:${w}px;border-radius:10px;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--gold);font-size:${Math.round(w/2.4)}px">&#9986;</span>`;
 async function salvarServico(){
@@ -346,6 +347,7 @@ async function toggleAtivo(tipo,id){
   if(!novo&&!confirm(`Inativar "${item.nome}"? Ele deixa de aparecer para os clientes na hora de agendar, mas o histórico é mantido.`))return;
   await act(sb.from(isServ?'services':'barbers').update({ativo:novo}).eq('id',id));
 }
+function zerarComissao(){$('#bc').value=0;$('#bf-fixo').value=0;$('#bc-tipo').value='percentual'}
 const V={agendar:viewAgendar,meus:viewMeus,agenda:viewAgenda,comissao:viewComissao,painel:viewPainel,clientes:viewClientes,financeiro:viewFin};
 
 function loginView(){
