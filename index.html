@@ -152,9 +152,16 @@ async function signupCliente(){
 }
 async function loginCliente(){
   const {error}=await sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lp').value});
-  if(error)return alert('E-mail ou senha inválidos.');
+  if(error)return alert(error.code==='email_not_confirmed'?'Seu e-mail ainda não foi confirmado. Clique em “Reenviar confirmação” para receber outro link.':'E-mail ou senha inválidos.');
   await start();
   if(!S.user)alert('Esta conta não tem cadastro de cliente. Crie um cadastro com outro e-mail ou fale com a barbearia.');
+}
+async function reenviarConfirmacao(){
+  const email=$('#le').value.trim();
+  if(!email)return alert('Informe seu e-mail no campo acima.');
+  const {error}=await sb.auth.resend({type:'signup',email});
+  if(error)return alert('Não foi possível reenviar a confirmação: '+error.message);
+  alert('Se este cadastro estiver aguardando confirmação, um novo link será enviado. Verifique também a caixa de spam.');
 }
 async function loginStaff(){
   const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
@@ -396,7 +403,7 @@ const V={agendar:viewAgendar,meus:viewMeus,agenda:viewAgenda,comissao:viewComiss
 
 function loginView(){
   return `<div style="max-width:420px;margin:40px auto"><img src="logo.png" alt="ERREJOTA Barbearia" style="display:block;width:240px;max-width:70%;margin:0 auto 18px">
-  <div class="card"><h3>Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button></div><details style="margin-top:12px"><summary class="gold" style="cursor:pointer">Não tenho conta: cadastrar</summary><div style="display:grid;gap:8px;margin-top:10px"><input id="sn" placeholder="Nome completo"><input id="st" placeholder="WhatsApp com DDD" inputmode="tel"><input id="se" type="email" placeholder="E-mail"><input id="sp" type="password" placeholder="Senha (mín. 6 caracteres)"><button class="p" onclick="signupCliente()">Criar conta</button></div></details></div>
+  <div class="card"><h3>Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button><button onclick="reenviarConfirmacao()">Reenviar confirmação</button></div><details style="margin-top:12px"><summary class="gold" style="cursor:pointer">Não tenho conta: cadastrar</summary><div style="display:grid;gap:8px;margin-top:10px"><input id="sn" placeholder="Nome completo"><input id="st" placeholder="WhatsApp com DDD" inputmode="tel"><input id="se" type="email" placeholder="E-mail"><input id="sp" type="password" placeholder="Senha (mín. 6 caracteres)"><button class="p" onclick="signupCliente()">Criar conta</button></div></details></div>
   <div class="card"><h3>Barbeiro ou Administrador</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button onclick="loginStaff()">Entrar</button></div></div></div>`;
 }
 function render(){
