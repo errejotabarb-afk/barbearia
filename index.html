@@ -353,9 +353,9 @@ const DIAS=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 function dispForm(id){
   const b=bar(id);
   const rows=DIAS.map((nome,i)=>{const r=S.disp.find(x=>x.barber_id===id&&x.dia_semana===i);
-    return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><label class="row" style="width:130px"><input type="checkbox" id="dc${i}" ${r?'checked':''} style="width:auto"> ${nome}</label><input type="time" id="di${i}" value="${r?r.inicio.slice(0,5):'09:00'}" style="width:auto"><span class="mut">às</span><input type="time" id="df${i}" value="${r?r.fim.slice(0,5):'19:00'}" style="width:auto"></div>`;
+    return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap"><label class="row" style="width:130px"><input type="checkbox" id="dc${i}" ${r?'checked':''} style="width:auto"> ${nome}</label><input type="time" id="di${i}" value="${r?r.inicio.slice(0,5):'09:00'}" style="width:auto"><span class="mut">às</span><input type="time" id="df${i}" value="${r?r.fim.slice(0,5):'19:00'}" style="width:auto"><span class="mut">Almoço</span><input type="time" id="ai${i}" value="${r?(r.almoco_inicio?r.almoco_inicio.slice(0,5):''):'12:00'}" style="width:auto"><span class="mut">às</span><input type="time" id="af${i}" value="${r?(r.almoco_fim?r.almoco_fim.slice(0,5):''):'13:00'}" style="width:auto"></div>`;
   }).join('');
-  return `<div class="card" style="border-color:var(--gold)"><h3>Disponibilidade · ${esc(b.nome)}</h3><p class="mut" style="margin:6px 0 10px">Marque os dias em que ${esc(b.nome)} atende e o horário de início e fim. O almoço (12h–13h) é bloqueado automaticamente.</p>${rows}<div class="row" style="margin-top:12px"><button class="p" onclick="salvarDisp('${id}')">Salvar disponibilidade</button><button onclick="S.editDisp=null;render()">Fechar</button></div></div>`;
+  return `<div class="card" style="border-color:var(--gold)"><h3>Disponibilidade · ${esc(b.nome)}</h3><p class="mut" style="margin:6px 0 10px">Marque os dias em que ${esc(b.nome)} atende e o horário de início e fim. No almoço o barbeiro fica fechado e volta depois. Deixe em branco se não houver almoço nesse dia.</p>${rows}<div class="row" style="margin-top:12px"><button class="p" onclick="salvarDisp('${id}')">Salvar disponibilidade</button><button onclick="S.editDisp=null;render()">Fechar</button></div></div>`;
 }
 async function salvarDisp(id){
   const linhas=[];
@@ -363,7 +363,10 @@ async function salvarDisp(id){
     if(!$('#dc'+i).checked)continue;
     const ini=$('#di'+i).value, fim=$('#df'+i).value;
     if(!ini||!fim||fim<=ini)return alert(`Confira o horário de ${DIAS[i]}: o fim precisa ser depois do início.`);
-    linhas.push({barber_id:id,dia_semana:i,inicio:ini,fim:fim});
+    const ai=$('#ai'+i).value, af=$('#af'+i).value;
+    if((ai&&!af)||(!ai&&af))return alert(`Preencha início e fim do almoço de ${DIAS[i]} ou deixe os dois vazios.`);
+    if(ai&&(af<=ai||ai<ini||af>fim))return alert(`O almoço de ${DIAS[i]} precisa estar dentro do expediente.`);
+    linhas.push({barber_id:id,dia_semana:i,inicio:ini,fim:fim,almoco_inicio:ai||null,almoco_fim:af||null});
   }
   const del=await sb.from('barber_disponibilidade').delete().eq('barber_id',id);
   if(del.error)return alert('Erro ao salvar: '+del.error.message);
