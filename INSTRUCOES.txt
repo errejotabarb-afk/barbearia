@@ -1,0 +1,23 @@
+ERREJOTA Barbearia — instalação pelo navegador
+
+1. Faça uma cópia de segurança da pasta atual do app.
+2. Extraia este pacote e copie todo o conteúdo da pasta "pwa" para a raiz do projeto, ao lado do index.html.
+3. Substitua o index.html e o vercel.json pelos arquivos deste pacote. O vercel.json configura os tipos e a atualização do manifesto e do service worker.
+4. Publique novamente no Vercel. A instalação só fica disponível depois que o site atualizado estiver publicado por HTTPS.
+5. A tabela gallery_images já foi criada no Supabase conectado ao app. Não é preciso criar tabela manualmente.
+
+Gerenciar fotos na tela inicial:
+- Entre com o administrador e abra Painel > Gerenciar fotos (ou Fotos da barbearia no menu).
+- Envie imagens JPG, PNG ou WEBP de até 2 MB e, se quiser, informe uma legenda.
+- Use Mostrar/Ocultar na tela inicial para escolher quais fotos aparecem no carrossel. Excluir remove a foto da galeria.
+- O carrossel passa as imagens automaticamente a cada 5 segundos; as setas também permitem navegar.
+
+Instalação no Android:
+- Abra o endereço publicado no Chrome.
+- Toque em "Instalar aplicativo" na tela ou use o menu ⋮ > "Instalar app" / "Adicionar à tela inicial".
+
+Instalação no iPhone/iPad:
+- Abra o endereço publicado no Safari.
+- Toque em Compartilhar > "Adicionar à Tela de Início".
+
+O app continua precisando de internet para login, agendamentos e dados do Supabase. O modo sem conexão exibe apenas um aviso de reconexão.

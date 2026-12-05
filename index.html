@@ -34,6 +34,10 @@ h3{font-size:16px}
 .slot{padding:10px;text-align:center}
 .rel-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
 .rel-logo{width:110px;height:auto}
+.login-gallery{position:relative;overflow:hidden;padding:0;margin-bottom:12px;background:#17181b}
+.login-gallery img{display:block;width:100%;height:220px;object-fit:cover}
+.gallery-overlay{position:absolute;inset:auto 0 0;padding:36px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.86));display:flex;align-items:end;justify-content:space-between;gap:8px}
+.gallery-overlay p{font-size:13px;color:#fff}
 @media print{body{background:#fff;color:#111;display:block}aside,nav.bottom,.no-print{display:none!important}#app{padding:0;max-width:none}.card{background:#fff;border-color:#ccc;break-inside:avoid}.kpi b,.gold{color:#8a6414}.mut{color:#555}}
 #app{max-width:1100px;margin:0 auto;padding:16px 16px 100px;width:100%}
 aside{display:none}
@@ -72,10 +76,19 @@ const mesOf=d=>d.slice(0,7), fmtD=d=>`${d.slice(8)}/${d.slice(5,7)}`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ST={agendado:['Agendado','#8b8e96'],concluido:['Concluído','#4fbf7a'],cancelado:['Cancelado','#e0564f'],noshow:['No-show','#e0a13f']};
 const METODOS=[['pix','Pix'],['cartao','Cartão'],['dinheiro','Dinheiro']];
-const MENU={cliente:[['agendar','Agendar'],['meus','Meus horários']],barbeiro:[['agenda','Minha agenda'],['comissao','Comissões']],admin:[['painel','Painel'],['agenda','Agenda'],['clientes','Clientes'],['financeiro','Financeiro']]};
+const MENU={cliente:[['agendar','Agendar'],['meus','Meus horários']],barbeiro:[['agenda','Minha agenda'],['comissao','Comissões']],admin:[['painel','Painel'],['agenda','Agenda'],['clientes','Clientes'],['financeiro','Financeiro'],['galeria','Fotos da barbearia']]};
 let installPrompt=null;
-window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event});
-window.addEventListener('appinstalled',()=>{installPrompt=null});
+window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();
+  installPrompt=event;
+  if(S.user?.role==='cliente'&&!S.installDismissed){S.installNotice=true;render()}
+});
+window.addEventListener('appinstalled',()=>{
+  installPrompt=null;
+  S.installNotice=false;
+  S.installDismissed=true;
+  if(S.user)render();
+});
 async function instalarApp(){
   const instalado=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   if(instalado)return alert('O aplicativo já está instalado neste dispositivo.');
@@ -83,14 +96,18 @@ async function instalarApp(){
     const prompt=installPrompt; installPrompt=null;
     await prompt.prompt();
     const escolha=await prompt.userChoice;
+    S.installNotice=false;
+    S.installDismissed=true;
+    render();
     if(escolha.outcome==='accepted')return;
+    return;
   }
   const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   if(ios)return alert('Para instalar no iPhone ou iPad:\n1. Abra este site no Safari.\n2. Toque em Compartilhar.\n3. Escolha “Adicionar à Tela de Início”.');
   if(/android/i.test(navigator.userAgent))return alert('No Android, abra o menu ⋮ do Chrome e escolha “Instalar app” ou “Adicionar à tela inicial”.');
   alert('Abra este site no navegador do seu celular e use o menu “Instalar app” ou “Adicionar à tela inicial”.');
 }
-let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,slotError:'',barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
+let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,slotError:'',installNotice:false,installDismissed:false,showStaffLogin:false,showSignup:false,gallery:[],galleryIndex:0,galleryTimer:null,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
 let RT=null;
 const svc=id=>S.services.find(s=>s.id===id), bar=id=>S.barbers.find(b=>b.id===id);
 const kp=(l,v)=>`<div class="card kpi"><span class="mut">${l}</span><b>${v}</b></div>`;
@@ -104,11 +121,19 @@ async function load(){
     sb.from('appointments').select('*, clients(nome,telefone), services(nome,preco,duracao_min)').order('starts_at'),
     sb.from('payments').select('*'),
     sb.from('expenses').select('*'),
-    S.user?.role==='admin'?sb.from('v_clientes_crm').select('*'):Promise.resolve({data:[]})
+    S.user?.role==='admin'?sb.from('v_clientes_crm').select('*'):Promise.resolve({data:[]}),
+    sb.from('gallery_images').select('*').order('sort_order').order('created_at',{ascending:false})
   ]);
   r.forEach(x=>{if(x.error)console.error(x.error)});
-  [S.barbers,S.services,S.appts,S.pays,S.exps,S.crm]=r.map(x=>x.data||[]);
+  [S.barbers,S.services,S.appts,S.pays,S.exps,S.crm,S.gallery]=r.map(x=>x.data||[]);
+  S.galleryIndex=S.gallery.length?S.galleryIndex%S.gallery.length:0;
   S.disp=(await sb.from('barber_disponibilidade').select('*')).data||[];
+}
+function urlFotoGaleria(photo){return sb.storage.from('servicos').getPublicUrl(photo.storage_path).data.publicUrl}
+async function loadGaleriaPublica(){
+  const {data,error}=await sb.from('gallery_images').select('id,storage_path,caption,sort_order,created_at').eq('active',true).order('sort_order').order('created_at',{ascending:false}).limit(12);
+  if(error){console.error('Galeria pública:',error);S.gallery=[]}else S.gallery=data||[];
+  if(!S.user)render();
 }
 function subscribe(){
   if(RT)return;
@@ -156,6 +181,9 @@ async function entrar(){
   await load();
   if(S.user.role==='barbeiro'){const b=bar(S.user.id);S.user.nome=b?b.nome:'Barbeiro'}
   S.draft.sid=S.draft.sid||S.services.find(s=>s.ativo)?.id||null;
+  const instalado=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  const celular=/android|iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  S.installNotice=S.user.role==='cliente'&&celular&&!instalado&&!S.installDismissed;
   S.tab=''; subscribe(); render();
   if(S.user.role==='cliente') loadSlots();
 }
@@ -175,12 +203,12 @@ async function signupCliente(){
 }
 async function loginCliente(){
   const {error}=await sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lp').value});
-  if(error)return alert(error.code==='email_not_confirmed'?'Seu e-mail ainda não foi confirmado. Clique em “Reenviar confirmação” para receber outro link.':'E-mail ou senha inválidos.');
+  if(error)return alert(error.code==='email_not_confirmed'?'Seu e-mail ainda não foi confirmado. Clique em “Cadastro” e depois em “Reenviar confirmação”.':'E-mail ou senha inválidos.');
   await start();
   if(!S.user)alert('Esta conta não tem cadastro de cliente. Crie um cadastro com outro e-mail ou fale com a barbearia.');
 }
 async function reenviarConfirmacao(){
-  const email=$('#le').value.trim();
+  const email=($('#le')?.value||$('#se')?.value||'').trim();
   if(!email)return alert('Informe seu e-mail no campo acima.');
   const {error}=await sb.auth.resend({type:'signup',email});
   if(error)return alert('Não foi possível reenviar a confirmação: '+error.message);
@@ -191,10 +219,22 @@ async function loginStaff(){
   if(error)return alert('E-mail ou senha inválidos.');
   start();
 }
+function slideGaleria(delta){
+  if(!S.gallery.length)return;
+  S.galleryIndex=(S.galleryIndex+delta+S.gallery.length)%S.gallery.length;
+  const foto=S.gallery[S.galleryIndex], img=$('#login-gallery-image'), caption=$('#login-gallery-caption'), count=$('#login-gallery-count');
+  if(img){img.src=urlFotoGaleria(foto);img.alt=foto.caption||'Serviço realizado na ERREJOTA Barbearia'};
+  if(caption)caption.textContent=foto.caption||'Trabalhos realizados na ERREJOTA';
+  if(count)count.textContent=`${S.galleryIndex+1} / ${S.gallery.length}`;
+}
+function iniciarCarrosselGaleria(){
+  clearInterval(S.galleryTimer);S.galleryTimer=null;
+  if(!S.user&&S.gallery.length>1)S.galleryTimer=setInterval(()=>slideGaleria(1),5000);
+}
 async function logout(){
   await sb.auth.signOut();
   if(RT){sb.removeChannel(RT);RT=null}
-  S={...S,user:null,tab:'',flash:'',pick:null,slots:null};render();
+  clearInterval(S.galleryTimer);S={...S,user:null,tab:'',flash:'',pick:null,slots:null,showSignup:false};render();
 }
 function tab(k){S.tab=k;S.flash='';render()}
 
@@ -298,8 +338,38 @@ function viewComissao(){
 function viewPainel(){
   const k=stats(), t=today();
   const prox=S.appts.filter(a=>dayOf(a.starts_at)===t&&a.status==='agendado').slice(0,5);
-  return `<h2>Painel</h2><div class="grid">${kp('Faturamento do dia',brl(k.dia))}${kp('Faturamento do mês',brl(k.mes))}${kp('Ticket médio',brl(k.ticket))}${kp('Atendimentos no mês',k.atend)}</div>
+  return `<h2>Painel</h2><div class="card row" style="justify-content:space-between"><div><b>Fotos na tela inicial</b><div class="mut">Adicione imagens dos serviços realizados na barbearia.</div></div><button class="p" onclick="tab('galeria')">Gerenciar fotos</button></div><div class="grid">${kp('Faturamento do dia',brl(k.dia))}${kp('Faturamento do mês',brl(k.mes))}${kp('Ticket médio',brl(k.ticket))}${kp('Atendimentos no mês',k.atend)}</div>
   <h2 style="margin-top:18px">Próximos de hoje</h2>`+(prox.map(a=>row(a,true)).join('')||'<p class="mut">Nenhum agendamento pendente.</p>');
+}
+function viewGaleriaAdmin(){
+  const cards=S.gallery.map(f=>`<div class="card"><img src="${esc(urlFotoGaleria(f))}" alt="${esc(f.caption||'Foto de serviço')}" style="width:100%;height:190px;object-fit:cover;border-radius:9px"><p style="margin:8px 0">${esc(f.caption||'Sem legenda')}</p><div class="row"><button onclick="alternarFotoGaleria('${f.id}',${!f.active})">${f.active?'Ocultar da tela inicial':'Mostrar na tela inicial'}</button><button class="d" onclick="excluirFotoGaleria('${f.id}','${esc(f.storage_path)}')">Excluir</button></div></div>`).join('');
+  return `<h2>Fotos dos serviços realizados</h2><div class="card"><p class="mut" style="margin-bottom:10px">Envie fotos de até 2 MB. Formatos aceitos: JPG, PNG e WEBP. As fotos visíveis aparecem em um slide na tela de login.</p><div style="display:grid;gap:8px"><input id="gallery-caption-input" maxlength="150" placeholder="Legenda (opcional)"><input id="gallery-file-input" type="file" accept="image/png,image/jpeg,image/webp"><button class="p" onclick="adicionarFotoGaleria()">Enviar foto</button></div></div><div class="grid">${cards||'<p class="mut">Nenhuma foto cadastrada.</p>'}</div>`;
+}
+async function adicionarFotoGaleria(){
+  const file=$('#gallery-file-input')?.files?.[0], caption=$('#gallery-caption-input')?.value.trim()||'';
+  if(!file)return alert('Escolha uma imagem.');
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type))return alert('Use uma imagem JPG, PNG ou WEBP.');
+  if(file.size>2*1024*1024)return alert('A imagem deve ter no máximo 2 MB.');
+  const ext=file.type==='image/jpeg'?'jpg':file.type.split('/')[1], path=`galeria/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+  const uploaded=await sb.storage.from('servicos').upload(path,file,{contentType:file.type,upsert:false});
+  if(uploaded.error)return alert('Não foi possível enviar a foto: '+uploaded.error.message);
+  const ordem=S.gallery.reduce((max,p)=>Math.max(max,Number(p.sort_order)||0),0)+1;
+  const saved=await sb.from('gallery_images').insert({storage_path:path,caption,sort_order:ordem,active:true});
+  if(saved.error){await sb.storage.from('servicos').remove([path]);return alert('A foto foi enviada, mas não pôde ser cadastrada: '+saved.error.message)}
+  await load();await loadGaleriaPublica();render();
+}
+async function alternarFotoGaleria(id,active){
+  const {error}=await sb.from('gallery_images').update({active}).eq('id',id);
+  if(error)return alert('Não foi possível atualizar a foto: '+error.message);
+  await load();render();
+}
+async function excluirFotoGaleria(id,path){
+  if(!confirm('Excluir esta foto da galeria?'))return;
+  const row=await sb.from('gallery_images').delete().eq('id',id);
+  if(row.error)return alert('Não foi possível excluir a foto: '+row.error.message);
+  const file=await sb.storage.from('servicos').remove([path]);
+  if(file.error)console.warn('A foto foi removida da galeria, mas o arquivo não foi apagado:',file.error);
+  await load();render();
 }
 function viewClientes(){
   const t=today();
@@ -422,26 +492,47 @@ async function salvarDisp(id){
   if(linhas.length){const ins=await sb.from('barber_disponibilidade').insert(linhas);if(ins.error)return alert('Erro ao salvar: '+ins.error.message)}
   S.editDisp=null; await load(); render();
 }
-const V={agendar:viewAgendar,meus:viewMeus,agenda:viewAgenda,comissao:viewComissao,painel:viewPainel,clientes:viewClientes,financeiro:viewFin};
+const V={agendar:viewAgendar,meus:viewMeus,agenda:viewAgenda,comissao:viewComissao,painel:viewPainel,clientes:viewClientes,financeiro:viewFin,galeria:viewGaleriaAdmin};
 
+function abrirCadastro(){
+  S.showSignup=!S.showSignup;
+  render();
+  if(S.showSignup)$('#sn')?.focus();
+}
+function alternarLoginStaff(){
+  S.showStaffLogin=!S.showStaffLogin;
+  render();
+  if(S.showStaffLogin)$('#em')?.focus();
+}
+function dispensarInstalacao(){
+  S.installNotice=false;
+  S.installDismissed=true;
+  render();
+}
 function loginView(){
-  return `<div style="max-width:420px;margin:40px auto"><img src="logo.png" alt="ERREJOTA Barbearia" style="display:block;width:240px;max-width:70%;margin:0 auto 18px">
-  <div class="card"><h3>Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button><button onclick="reenviarConfirmacao()">Reenviar confirmação</button><button onclick="instalarApp()">Instalar aplicativo</button></div><details style="margin-top:12px"><summary class="gold" style="cursor:pointer">Não tenho conta: cadastrar</summary><div style="display:grid;gap:8px;margin-top:10px"><input id="sn" placeholder="Nome completo"><input id="st" placeholder="WhatsApp com DDD" inputmode="tel"><input id="se" type="email" placeholder="E-mail"><input id="sp" type="password" placeholder="Senha (mín. 6 caracteres)"><button class="p" onclick="signupCliente()">Criar conta</button></div></details></div>
-  <div class="card"><h3>Barbeiro ou Administrador</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button onclick="loginStaff()">Entrar</button></div></div></div>`;
+  const loginEquipe=S.showStaffLogin?`<div class="card" style="border-color:var(--gold)"><h3>Acesso do administrador</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="em" type="email" placeholder="E-mail do administrador"><input id="pw" type="password" placeholder="Senha"><button class="p" onclick="loginStaff()">Entrar</button></div></div>`:'';
+  const galeria=S.gallery.length?(()=>{const foto=S.gallery[S.galleryIndex%S.gallery.length];return `<div class="card login-gallery"><img id="login-gallery-image" src="${esc(urlFotoGaleria(foto))}" alt="${esc(foto.caption||'Serviço realizado na ERREJOTA Barbearia')}"><div class="gallery-overlay"><p id="login-gallery-caption">${esc(foto.caption||'Trabalhos realizados na ERREJOTA')}</p>${S.gallery.length>1?`<div class="row"><button aria-label="Foto anterior" onclick="slideGaleria(-1)">‹</button><span class="mut" id="login-gallery-count">${S.galleryIndex+1} / ${S.gallery.length}</span><button aria-label="Próxima foto" onclick="slideGaleria(1)">›</button></div>`:''}</div></div>`})():'';
+  const cadastro=S.showSignup?`<div style="display:grid;gap:8px;margin-top:12px"><input id="sn" placeholder="Nome completo"><input id="st" placeholder="WhatsApp com DDD" inputmode="tel"><input id="se" type="email" placeholder="E-mail"><input id="sp" type="password" placeholder="Senha (mín. 6 caracteres)"><button class="p" onclick="signupCliente()">Criar conta</button><p class="mut">Já tem conta, mas não recebeu o e-mail de confirmação?</p><button onclick="reenviarConfirmacao()">Reenviar confirmação</button></div>`:'';
+  return `<div style="max-width:420px;margin:40px auto"><img src="logo.png" alt="ERREJOTA Barbearia" style="display:block;width:240px;max-width:70%;margin:0 auto 18px">${galeria}
+  <div class="card"><h3>Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button><button onclick="abrirCadastro()">${S.showSignup?'Fechar cadastro':'Cadastro'}</button></div>${cadastro}</div>
+  ${loginEquipe}<div style="text-align:center;margin:18px 0 8px"><button class="tag" onclick="alternarLoginStaff()">${S.showStaffLogin?'Fechar acesso administrador':'Acesso administrador'}</button></div></div>`;
 }
 function render(){
   const side=$('#side'), nav=$('#nav'), app=$('#app');
-  if(!S.user){side.innerHTML='';nav.innerHTML='';app.innerHTML=loginView();return}
+  if(!S.user){side.innerHTML='';nav.innerHTML='';app.innerHTML=loginView();iniciarCarrosselGaleria();return}
+  clearInterval(S.galleryTimer);S.galleryTimer=null;
   const m=MENU[S.user.role];
   if(!m.some(x=>x[0]===S.tab))S.tab=m[0][0];
   const items=m.map(([k,l])=>`<button class="${S.tab===k?'on':''}" onclick="tab('${k}')">${l}</button>`).join('');
   side.innerHTML=`<img src="logo.png" alt="ERREJOTA" style="width:150px;margin:0 0 14px">${items}<div style="flex:1"></div><div class="mut" style="padding:0 12px 8px">${esc(S.user.nome)}</div><button onclick="logout()">Sair</button>`;
   nav.innerHTML=items+`<button onclick="logout()">Sair</button>`;
-  app.innerHTML=`<div class="logo mh">ERREJOTA <span class="mut" style="font-size:12px;letter-spacing:0">· ${esc(S.user.nome)}</span></div>`+V[S.tab]();
+  const avisoInstalacao=S.installNotice&&S.user.role==='cliente'?`<div class="card row" style="border-color:var(--gold);justify-content:space-between"><div style="flex:1;min-width:180px"><b class="gold">Instale o aplicativo da ERREJOTA</b><div class="mut">Acesse seus horários mais rapidamente pela tela inicial do celular.</div></div><button class="p" onclick="instalarApp()">Instalar</button><button onclick="dispensarInstalacao()" aria-label="Fechar aviso">Agora não</button></div>`:'';
+  app.innerHTML=`<div class="logo mh">ERREJOTA <span class="mut" style="font-size:12px;letter-spacing:0">· ${esc(S.user.nome)}</span></div>`+avisoInstalacao+V[S.tab]();
 }
 
 render();
 start();
+loadGaleriaPublica();
 if('serviceWorker' in navigator && window.isSecureContext){
   window.addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js').catch(error=>console.warn('Não foi possível registrar o app:',error)));
 }
