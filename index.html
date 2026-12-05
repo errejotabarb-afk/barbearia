@@ -37,7 +37,6 @@ h3{font-size:16px}
 .login-gallery{position:relative;overflow:hidden;padding:0;margin-bottom:12px;background:#17181b}
 .login-gallery img{display:block;width:100%;height:220px;object-fit:cover}
 .gallery-overlay{position:absolute;inset:auto 0 0;padding:36px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.86));display:flex;align-items:end;justify-content:space-between;gap:8px}
-.gallery-overlay p{font-size:13px;color:#fff}
 @media print{body{background:#fff;color:#111;display:block}aside,nav.bottom,.no-print{display:none!important}#app{padding:0;max-width:none}.card{background:#fff;border-color:#ccc;break-inside:avoid}.kpi b,.gold{color:#8a6414}.mut{color:#555}}
 #app{max-width:1100px;margin:0 auto;padding:16px 16px 100px;width:100%}
 aside{display:none}
@@ -107,7 +106,7 @@ async function instalarApp(){
   if(/android/i.test(navigator.userAgent))return alert('No Android, abra o menu ⋮ do Chrome e escolha “Instalar app” ou “Adicionar à tela inicial”.');
   alert('Abra este site no navegador do seu celular e use o menu “Instalar app” ou “Adicionar à tela inicial”.');
 }
-let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,slotError:'',installNotice:false,installDismissed:false,showStaffLogin:false,showSignup:false,gallery:[],galleryIndex:0,galleryTimer:null,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
+let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,slotError:'',installNotice:false,installDismissed:false,showStaffLogin:false,showSignup:false,recoveryMode:false,gallery:[],galleryIndex:0,galleryTimer:null,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[]};
 let RT=null;
 const svc=id=>S.services.find(s=>s.id===id), bar=id=>S.barbers.find(b=>b.id===id);
 const kp=(l,v)=>`<div class="card kpi"><span class="mut">${l}</span><b>${v}</b></div>`;
@@ -153,6 +152,7 @@ async function loadSlots(){
 // ---------- Sessão ----------
 async function start(){
   const {data:{session}}=await sb.auth.getSession();
+  if(S.recoveryMode){S.user=null;return render()}
   if(!session){S.user=null;return render()}
   const m=session.user.app_metadata||{};
   if(m.role==='admin') S.user={role:'admin',nome:'Dono'};
@@ -207,6 +207,31 @@ async function loginCliente(){
   await start();
   if(!S.user)alert('Esta conta não tem cadastro de cliente. Crie um cadastro com outro e-mail ou fale com a barbearia.');
 }
+async function solicitarNovaSenha(){
+  const email=$('#le')?.value.trim();
+  if(!email)return alert('Digite seu e-mail no campo de login para receber o link de recuperação.');
+  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
+  if(error)return alert('Não foi possível enviar o link de recuperação: '+error.message);
+  alert('Se este e-mail estiver cadastrado, enviaremos um link para criar uma nova senha. Verifique também a caixa de spam.');
+}
+async function salvarNovaSenha(){
+  const senha=$('#nova-senha')?.value||'', confirmar=$('#confirmar-nova-senha')?.value||'';
+  if(senha.length<6)return alert('A nova senha precisa ter pelo menos 6 caracteres.');
+  if(senha!==confirmar)return alert('As senhas digitadas não são iguais.');
+  const {error}=await sb.auth.updateUser({password:senha});
+  if(error)return alert('Não foi possível alterar a senha: '+error.message);
+  S.recoveryMode=false;
+  await sb.auth.signOut();
+  render();
+  alert('Senha alterada. Agora entre com sua nova senha.');
+}
+sb.auth.onAuthStateChange((event)=>{
+  if(event==='PASSWORD_RECOVERY'){
+    S.recoveryMode=true;
+    S.user=null;
+    setTimeout(()=>render(),0);
+  }
+});
 async function reenviarConfirmacao(){
   const email=($('#le')?.value||$('#se')?.value||'').trim();
   if(!email)return alert('Informe seu e-mail no campo acima.');
@@ -222,9 +247,8 @@ async function loginStaff(){
 function slideGaleria(delta){
   if(!S.gallery.length)return;
   S.galleryIndex=(S.galleryIndex+delta+S.gallery.length)%S.gallery.length;
-  const foto=S.gallery[S.galleryIndex], img=$('#login-gallery-image'), caption=$('#login-gallery-caption'), count=$('#login-gallery-count');
-  if(img){img.src=urlFotoGaleria(foto);img.alt=foto.caption||'Serviço realizado na ERREJOTA Barbearia'};
-  if(caption)caption.textContent=foto.caption||'Trabalhos realizados na ERREJOTA';
+  const foto=S.gallery[S.galleryIndex], img=$('#login-gallery-image'), count=$('#login-gallery-count');
+  if(img){img.src=urlFotoGaleria(foto);img.alt='Foto de serviço realizado na ERREJOTA Barbearia'};
   if(count)count.textContent=`${S.galleryIndex+1} / ${S.gallery.length}`;
 }
 function iniciarCarrosselGaleria(){
@@ -510,16 +534,17 @@ function dispensarInstalacao(){
   render();
 }
 function loginView(){
+  if(S.recoveryMode)return `<div style="max-width:420px;margin:40px auto"><img src="logo.png" alt="ERREJOTA Barbearia" style="display:block;width:240px;max-width:70%;margin:0 auto 18px"><div class="card"><h3 style="text-align:center">Criar nova senha</h3><div style="display:grid;gap:8px;margin-top:12px"><input id="nova-senha" type="password" autocomplete="new-password" placeholder="Nova senha (mín. 6 caracteres)"><input id="confirmar-nova-senha" type="password" autocomplete="new-password" placeholder="Confirme a nova senha"><button class="p" onclick="salvarNovaSenha()">Salvar nova senha</button></div></div></div>`;
   const loginEquipe=S.showStaffLogin?`<div class="card" style="border-color:var(--gold)"><h3>Acesso do administrador</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="em" type="email" placeholder="E-mail do administrador"><input id="pw" type="password" placeholder="Senha"><button class="p" onclick="loginStaff()">Entrar</button></div></div>`:'';
-  const galeria=S.gallery.length?(()=>{const foto=S.gallery[S.galleryIndex%S.gallery.length];return `<div class="card login-gallery"><img id="login-gallery-image" src="${esc(urlFotoGaleria(foto))}" alt="${esc(foto.caption||'Serviço realizado na ERREJOTA Barbearia')}"><div class="gallery-overlay"><p id="login-gallery-caption">${esc(foto.caption||'Trabalhos realizados na ERREJOTA')}</p>${S.gallery.length>1?`<div class="row"><button aria-label="Foto anterior" onclick="slideGaleria(-1)">‹</button><span class="mut" id="login-gallery-count">${S.galleryIndex+1} / ${S.gallery.length}</span><button aria-label="Próxima foto" onclick="slideGaleria(1)">›</button></div>`:''}</div></div>`})():'';
+  const galeria=S.gallery.length?(()=>{const foto=S.gallery[S.galleryIndex%S.gallery.length];return `<div class="card login-gallery"><img id="login-gallery-image" src="${esc(urlFotoGaleria(foto))}" alt="Foto de serviço realizado na ERREJOTA Barbearia">${S.gallery.length>1?`<div class="gallery-overlay"><div class="row"><button aria-label="Foto anterior" onclick="slideGaleria(-1)">‹</button><span class="mut" id="login-gallery-count">${S.galleryIndex+1} / ${S.gallery.length}</span><button aria-label="Próxima foto" onclick="slideGaleria(1)">›</button></div></div>`:''}</div>`})():'';
   const cadastro=S.showSignup?`<div style="display:grid;gap:8px;margin-top:12px"><input id="sn" placeholder="Nome completo"><input id="st" placeholder="WhatsApp com DDD" inputmode="tel"><input id="se" type="email" placeholder="E-mail"><input id="sp" type="password" placeholder="Senha (mín. 6 caracteres)"><button class="p" onclick="signupCliente()">Criar conta</button><p class="mut">Já tem conta, mas não recebeu o e-mail de confirmação?</p><button onclick="reenviarConfirmacao()">Reenviar confirmação</button></div>`:'';
   return `<div style="max-width:420px;margin:40px auto"><img src="logo.png" alt="ERREJOTA Barbearia" style="display:block;width:240px;max-width:70%;margin:0 auto 18px">${galeria}
-  <div class="card"><h3>Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button><button onclick="abrirCadastro()">${S.showSignup?'Fechar cadastro':'Cadastro'}</button></div>${cadastro}</div>
+  <div class="card"><h3 style="text-align:center">Cliente</h3><div style="display:grid;gap:8px;margin-top:10px"><input id="le" type="email" placeholder="E-mail"><input id="lp" type="password" placeholder="Senha"><button class="p" onclick="loginCliente()">Entrar</button><button onclick="solicitarNovaSenha()">Esqueci minha senha</button><button onclick="abrirCadastro()">${S.showSignup?'Fechar cadastro':'Cadastro'}</button></div>${cadastro}</div>
   ${loginEquipe}<div style="text-align:center;margin:18px 0 8px"><button class="tag" onclick="alternarLoginStaff()">${S.showStaffLogin?'Fechar acesso administrador':'Acesso administrador'}</button></div></div>`;
 }
 function render(){
   const side=$('#side'), nav=$('#nav'), app=$('#app');
-  if(!S.user){side.innerHTML='';nav.innerHTML='';app.innerHTML=loginView();iniciarCarrosselGaleria();return}
+  if(!S.user){side.innerHTML='';nav.innerHTML='';app.innerHTML=loginView();if(!S.recoveryMode)iniciarCarrosselGaleria();else{clearInterval(S.galleryTimer);S.galleryTimer=null}return}
   clearInterval(S.galleryTimer);S.galleryTimer=null;
   const m=MENU[S.user.role];
   if(!m.some(x=>x[0]===S.tab))S.tab=m[0][0];
