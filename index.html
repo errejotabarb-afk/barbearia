@@ -156,6 +156,7 @@ async function load(){
   [S.barbers,S.services,S.appts,S.pays,S.exps,S.crm,S.clients,S.productSales]=r.map(x=>x.data||[]);
   S.disp=(await sb.from('barber_disponibilidade').select('*')).data||[];
   S.comis=(await sb.from('barber_comissoes').select('*')).data||[];
+  S.barbearia=(await sb.from('barbearia').select('*').maybeSingle()).data||{};
   S.barbers=S.barbers.map(b=>{const c=S.comis.find(x=>x.barber_id===b.id);return {...b,comissao_tipo:c?.comissao_tipo??b.comissao_tipo??'percentual',comissao_pct:c?.comissao_pct??b.comissao_pct??0,comissao_fixa:c?.comissao_fixa??b.comissao_fixa??0}});
   S.bloqueios=(S.user?.role==='admin'||S.user?.role==='barbeiro')?((await sb.from('barber_bloqueios').select('*')).data||[]):[];
 }
@@ -350,6 +351,32 @@ function stats(){
 }
 
 // ---------- Componentes ----------
+function waLinkMsg(phone,msg,label){
+  const digits=String(phone||'').replace(/\D/g,'');
+  if(!digits)return '';
+  const full=digits.startsWith('55')?digits:'55'+digits;
+  return `<a class="tag" href="https://wa.me/${full}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;color:#25D366;border:1px solid #25D366;padding:8px 12px;border-radius:10px;text-decoration:none;font-size:15px">${WA_ICON.replace('width="20" height="20"','width="18" height="18"')}${esc(label)}</a>`;
+}
+function waConfirmBtn(a){
+  const cl=a.clients||{}, sv=a.services||{}, bb=S.barbearia||{};
+  const nomeBarb=bar(a.barber_id)?.nome||'';
+  const local=bb.nome||'a barbearia';
+  const end=bb.endereco?` Endereço: ${bb.endereco}.`:'';
+  const tel=bb.telefone?` Dúvidas: ${bb.telefone}.`:'';
+  const msg=`Olá, ${cl.nome}! Confirmando seu horário na ${local}: ${sv.nome} em ${fmtD(dayOf(a.starts_at))} às ${timeOf(a.starts_at)}${nomeBarb?' com '+nomeBarb:''}.${end}${tel} Podemos confirmar?`;
+  return waLinkMsg(cl.telefone,msg,'Confirmar no WhatsApp');
+}
+function barbeariaForm(){
+  const b=S.barbearia||{};
+  return `<div class="card" style="border-color:var(--gold);margin-bottom:16px"><h3>Dados da barbearia</h3><p class="mut" style="margin:6px 0 10px">Aparecem nas mensagens de confirmação enviadas aos clientes pelo WhatsApp.</p><div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"><input id="bz-nome" placeholder="Nome da barbearia" value="${esc(b.nome||'')}"><input id="bz-end" placeholder="Endereço completo" value="${esc(b.endereco||'')}"><input id="bz-tel" inputmode="tel" placeholder="Telefone com DDD" value="${esc(b.telefone||'')}"></div><div class="row" style="margin-top:12px"><button class="p" onclick="salvarBarbearia()">Salvar dados</button></div></div>`;
+}
+async function salvarBarbearia(){
+  const nome=$('#bz-nome').value.trim(), endereco=$('#bz-end').value.trim(), telefone=$('#bz-tel').value.trim();
+  if(!nome)return alert('Informe o nome da barbearia.');
+  const r=await sb.from('barbearia').upsert({id:1,nome,endereco:endereco||null,telefone:telefone||null});
+  if(r.error)return alert('Erro ao salvar: '+r.error.message);
+  await load(); render();
+}
 function row(a,showBarber){
   const sv=a.services||{}, cl=a.clients||{}, [lab,col]=ST[a.status];
   let act='';
@@ -358,7 +385,7 @@ function row(a,showBarber){
       ? METODOS.map(([v,l])=>`<button class="p" onclick="conclude('${a.id}','${v}')">${l}</button>`).join('')+` <button onclick="S.pick=null;render()">Voltar</button>`
       : `<button class="p" onclick="S.pick='${a.id}';render()">Concluir</button><button onclick="setSt('${a.id}','noshow')">Faltou ou cancelou</button><button class="d" onclick="setSt('${a.id}','cancelado')">Cancelar</button>`;
   }
-  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${timeOf(a.starts_at)} · ${esc(cl.nome)}</b><span class="tag" style="color:${col}">${lab}</span></div><div class="mut">${esc(sv.nome)} · ${sv.duracao_min} min${showBarber?' · '+esc(bar(a.barber_id)?.nome):''}</div><div class="row" style="margin-top:8px">${act}</div></div>`;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${timeOf(a.starts_at)} · ${esc(cl.nome)}</b><span class="tag" style="color:${col}">${lab}</span></div><div class="mut">${esc(sv.nome)} · ${sv.duracao_min} min${showBarber?' · '+esc(bar(a.barber_id)?.nome):''}</div><div class="row" style="margin-top:8px">${act}${a.status==='agendado'&&S.user.role!=='cliente'&&cl.telefone?waConfirmBtn(a):''}</div></div>`;
 }
 function encForm(list){
   return `<div class="card" style="margin-top:16px"><h3>Encaixe (cliente sem horário marcado)</h3><div style="display:grid;gap:8px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><input id="wn" placeholder="Nome"><input id="wt" placeholder="Telefone com DDD" inputmode="tel"><select id="ws">${S.services.filter(s=>s.ativo).map(s=>`<option value="${s.id}">${esc(s.nome)}</option>`).join('')}</select><select id="wb">${list.filter(b=>b.ativo).map(b=>`<option value="${b.id}">${esc(b.nome)}</option>`).join('')}</select><input id="wh" type="time" value="${timeOf(new Date())}"><button class="p" onclick="encaixe()">Encaixar</button></div></div>`;
@@ -446,7 +473,7 @@ function viewAgenda(){
   }
   return head+seletor+body+encForm(S.barbers);
 }
-function viewCadastros(){return `<h2>Serviços e barbeiros</h2><div class="card"><p class="mut">Gerencie os serviços oferecidos e os profissionais da barbearia nesta aba.</p></div>${servicosAdmin()}${barbeirosAdmin()}`}
+function viewCadastros(){return `<h2>Serviços e barbeiros</h2>${barbeariaForm()}<div class="card"><p class="mut">Gerencie os serviços oferecidos e os profissionais da barbearia nesta aba.</p></div>${servicosAdmin()}${barbeirosAdmin()}`}
 function viewComissao(){
   const m=mesOf(today()), ps=S.pays.filter(p=>mesOf(dayOf(p.paid_at))===m);
   const tot=ps.reduce((s,p)=>s+Number(p.commission_amount),0), bruto=ps.reduce((s,p)=>s+Number(p.amount),0);
