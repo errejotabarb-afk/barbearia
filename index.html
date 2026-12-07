@@ -291,6 +291,16 @@ async function act(p){
 }
 const setSt=(id,st)=>{S.pick=null;act(sb.from('appointments').update({status:st}).eq('id',id))};
 const conclude=(id,m)=>{S.pick=null;act(sb.rpc('concluir_agendamento',{p_appointment:id,p_method:m}))};
+function formEditDespesa(e){
+  return `<div class="card" style="border-color:var(--gold);margin:8px 0"><h4 style="margin-bottom:8px">Editar despesa</h4><div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><input id="xd" value="${esc(e.descricao)}" placeholder="Descrição"><input id="xv" type="number" step="0.01" min="0" value="${Number(e.valor)}" placeholder="Valor"><input id="xdt" type="date" value="${esc(e.data)}"></div><div class="row" style="margin-top:10px"><button class="p" onclick="salvarDespesa('${e.id}')">Salvar</button><button onclick="S.editExp=null;render()">Cancelar</button></div></div>`;
+}
+async function salvarDespesa(id){
+  const desc=$('#xd').value.trim(), val=+$('#xv').value, data=$('#xdt').value;
+  if(!desc||!(val>0))return alert('Informe descrição e valor maior que zero.');
+  if(!data)return alert('Informe a data da despesa.');
+  S.editExp=null;
+  act(sb.from('expenses').update({descricao:desc,valor:val,data:data}).eq('id',id));
+}
 function addExp(){
   const desc=$('#ed').value.trim(), val=+$('#ev').value;
   if(!desc||!(val>0))return alert('Informe descrição e valor.');
@@ -536,7 +546,7 @@ function viewFin(){
   <div class="card" style="margin-top:12px"><h3>Lançar despesa</h3><div class="row" style="margin-top:8px"><input id="ed" placeholder="Descrição (ex: aluguel)" style="flex:2;min-width:160px"><input id="ev" type="number" step="0.01" placeholder="Valor" style="flex:1;min-width:100px"><button class="p" onclick="addExp()">Lançar</button></div></div>
   <div class="card"><h3>Comissões do mês</h3>${com}</div>
   <div class="card"><h3>Receitas</h3>${rec.map(p=>`<div class="row" style="justify-content:space-between;padding:4px 0"><span>${fmtD(dayOf(p.paid_at))} · ${esc(p.method)} · ${esc(bar(p.barber_id)?.nome)}</span><span class="gold">+ ${brl(p.amount)}</span></div>`).join('')||'<p class="mut">Nenhuma.</p>'}</div>
-  <div class="card"><h3>Despesas</h3>${exp.map(e=>`<div class="row" style="justify-content:space-between;padding:4px 0"><span>${fmtD(e.data)} · ${esc(e.descricao)}</span><span class="mut">- ${brl(e.valor)}</span></div>`).join('')||'<p class="mut">Nenhuma.</p>'}</div>`;
+  <div class="card"><h3>Despesas</h3>${exp.map(e=>S.editExp===e.id?formEditDespesa(e):`<div class="row" style="justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><div><span>${fmtD(e.data)} · ${esc(e.descricao)}</span></div><div class="row"><span class="mut">- ${brl(e.valor)}</span><button onclick="S.editExp='${e.id}';render()">Editar</button></div></div>`).join('')||'<p class="mut">Nenhuma.</p>'}</div>`;
 }
 const avatar=(b,s=40)=>b.foto_url?`<img src="${esc(b.foto_url)}" alt="${esc(b.nome)}" style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover;flex:none">`:`<span style="width:${s}px;height:${s}px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--gold);font-weight:700">${esc((b.nome||'?')[0])}</span>`;
 async function salvarBarbeiro(){
