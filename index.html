@@ -155,7 +155,9 @@ async function load(){
   r.forEach(x=>{if(x.error)console.error(x.error)});
   [S.barbers,S.services,S.appts,S.pays,S.exps,S.crm,S.clients,S.productSales]=r.map(x=>x.data||[]);
   S.disp=(await sb.from('barber_disponibilidade').select('*')).data||[];
-  S.bloqueios=S.user?.role==='admin'?((await sb.from('barber_bloqueios').select('*')).data||[]):[];
+  S.comis=(await sb.from('barber_comissoes').select('*')).data||[];
+  S.barbers=S.barbers.map(b=>{const c=S.comis.find(x=>x.barber_id===b.id);return {...b,comissao_tipo:c?.comissao_tipo??b.comissao_tipo??'percentual',comissao_pct:c?.comissao_pct??b.comissao_pct??0,comissao_fixa:c?.comissao_fixa??b.comissao_fixa??0}});
+  S.bloqueios=(S.user?.role==='admin'||S.user?.role==='barbeiro')?((await sb.from('barber_bloqueios').select('*')).data||[]):[];
 }
 function subscribe(){
   if(RT)return;
@@ -301,6 +303,29 @@ async function salvarDespesa(id){
   S.editExp=null;
   act(sb.from('expenses').update({descricao:desc,valor:val,data:data}).eq('id',id));
 }
+async function excluirDespesa(id){
+  const e=S.exps.find(x=>x.id===id);
+  if(!confirm(`Excluir a despesa \"${e?.descricao||''}\"? Essa ação não pode ser desfeita.`))return;
+  S.editExp=null;
+  const r=await sb.from('expenses').delete().eq('id',id).select();
+  if(r.error)return alert('Erro ao excluir: '+r.error.message);
+  if(!r.data?.length)return alert('Nada foi excluído. Verifique as permissões do administrador.');
+  await load(); render();
+}
+function acessoForm(id){
+  const b=bar(id);
+  return `<div class="card" style="border-color:var(--gold)"><h3>Acesso de login · ${esc(b.nome)}</h3><p class="mut" style="margin:6px 0 10px">O barbeiro entra com este e-mail e senha. Ele vê somente a própria agenda, pode marcar horários como indisponíveis e consulta somente as próprias comissões.</p><div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"><input id="ae" type="email" placeholder="E-mail do barbeiro" autocomplete="off"><input id="as" type="password" placeholder="Senha inicial (mín. 6 caracteres)" autocomplete="new-password"></div><div class="row" style="margin-top:12px"><button class="p" onclick="criarAcessoBarbeiro('${id}')">Criar login</button><button onclick="S.acessoB=null;render()">Fechar</button></div></div>`;
+}
+async function criarAcessoBarbeiro(id){
+  const email=$('#ae').value.trim().toLowerCase(), senha=$('#as').value;
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return alert('Informe um e-mail válido.');
+  if(senha.length<6)return alert('A senha precisa ter pelo menos 6 caracteres.');
+  const {data,error}=await sb.functions.invoke('criar-barbeiro',{body:{email,password:senha,barber_id:id}});
+  if(error||data?.error)return alert('Não foi possível criar o acesso: '+(data?.error||error.message));
+  S.acessoB=null;
+  alert('Acesso criado. Envie ao barbeiro o e-mail e a senha informados.');
+  render();
+}
 function addExp(){
   const desc=$('#ed').value.trim(), val=+$('#ev').value;
   if(!desc||!(val>0))return alert('Informe descrição e valor.');
@@ -388,7 +413,8 @@ function agendaBarbeiro(bid,date){
   const marcados=S.appts.filter(a=>a.barber_id===bid&&dia(a)&&a.status!=='cancelado'&&a.status!=='noshow');
   const bloqueados=S.bloqueios.filter(x=>x.barber_id===bid&&dayOf(x.starts_at)===date);
   const ativos=marcados.filter(a=>a.status==='agendado').length;
-  const cabecalho=`<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><h3 class="gold">${esc(b.nome)} <span class="mut">(${ativos} ativos)</span></h3><button onclick="S.editDisp='${bid}';S.tab='cadastros';render()">Alterar disponibilidade</button></div>`;
+  const adm=S.user?.role==='admin';
+  const cabecalho=`<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><h3 class="gold">${esc(b.nome)} <span class="mut">(${ativos} ativos)</span></h3>${adm?`<button onclick="S.editDisp='${bid}';S.tab='cadastros';render()">Alterar disponibilidade</button>`:''}</div>`;
   if(slots===null)return cabecalho+`<p class="mut">${esc(b.nome)} não atende neste dia da semana. Para liberar o dia, use "Alterar disponibilidade".</p>`;
   const emSlot=(a,h)=>{const i=Date.parse(`${date}T${h}:00-03:00`);const s=Date.parse(a.starts_at);return s>=i&&s<i+30*60000};
   const sobrepoe=(a,h)=>{const i=Date.parse(`${date}T${h}:00-03:00`),f=i+30*60000;const s=Date.parse(a.starts_at),e=s+(Number(a.services?.duracao_min)||30)*60000;return s<f&&e>i};
@@ -408,8 +434,7 @@ function viewAgenda(){
   const dia=a=>dayOf(a.starts_at)===date;
   const head=`<div class="row" style="justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2>Agenda</h2><input type="date" value="${date}" style="width:auto" onchange="S.filterDate=this.value;render()"></div>`;
   if(!adm){
-    const body=S.appts.filter(dia).map(a=>row(a,false)).join('')||'<p class="mut">Nenhum agendamento neste dia.</p>';
-    return head+body+encForm(S.barbers.filter(b=>b.id===S.user.id));
+    return head+agendaBarbeiro(S.user.id,date)+encForm(S.barbers.filter(b=>b.id===S.user.id));
   }
   const bid=S.agendaBarber&&bar(S.agendaBarber)?S.agendaBarber:null;
   const seletor=`<div class="row" style="margin-bottom:12px"><select onchange="setAgendaBarber(this.value)" style="width:auto"><option value="">Todos os barbeiros</option>${S.barbers.map(b=>`<option value="${b.id}" ${bid===b.id?'selected':''}>${esc(b.nome)}</option>`).join('')}</select></div>`;
@@ -546,7 +571,7 @@ function viewFin(){
   <div class="card" style="margin-top:12px"><h3>Lançar despesa</h3><div class="row" style="margin-top:8px"><input id="ed" placeholder="Descrição (ex: aluguel)" style="flex:2;min-width:160px"><input id="ev" type="number" step="0.01" placeholder="Valor" style="flex:1;min-width:100px"><button class="p" onclick="addExp()">Lançar</button></div></div>
   <div class="card"><h3>Comissões do mês</h3>${com}</div>
   <div class="card"><h3>Receitas</h3>${rec.map(p=>`<div class="row" style="justify-content:space-between;padding:4px 0"><span>${fmtD(dayOf(p.paid_at))} · ${esc(p.method)} · ${esc(bar(p.barber_id)?.nome)}</span><span class="gold">+ ${brl(p.amount)}</span></div>`).join('')||'<p class="mut">Nenhuma.</p>'}</div>
-  <div class="card"><h3>Despesas</h3>${exp.map(e=>S.editExp===e.id?formEditDespesa(e):`<div class="row" style="justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><div><span>${fmtD(e.data)} · ${esc(e.descricao)}</span></div><div class="row"><span class="mut">- ${brl(e.valor)}</span><button onclick="S.editExp='${e.id}';render()">Editar</button></div></div>`).join('')||'<p class="mut">Nenhuma.</p>'}</div>`;
+  <div class="card"><h3>Despesas</h3>${exp.map(e=>S.editExp===e.id?formEditDespesa(e):`<div class="row" style="justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><div><span>${fmtD(e.data)} · ${esc(e.descricao)}</span></div><div class="row"><span class="mut">- ${brl(e.valor)}</span><button onclick="S.editExp='${e.id}';render()">Editar</button><button class="d" onclick="excluirDespesa('${e.id}')">Excluir</button></div></div>`).join('')||'<p class="mut">Nenhuma.</p>'}</div>`;
 }
 const avatar=(b,s=40)=>b.foto_url?`<img src="${esc(b.foto_url)}" alt="${esc(b.nome)}" style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover;flex:none">`:`<span style="width:${s}px;height:${s}px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--gold);font-weight:700">${esc((b.nome||'?')[0])}</span>`;
 async function salvarBarbeiro(){
@@ -563,10 +588,21 @@ async function salvarBarbeiro(){
     if(up.error)return alert('Erro ao enviar a foto: '+up.error.message);
     foto=sb.storage.from('barbeiros').getPublicUrl(path).data.publicUrl;
   }
-  const dados={nome,telefone:tel||null,comissao_tipo:tipo,comissao_pct:tipo==='percentual'?pct:0,comissao_fixa:tipo==='fixo'?fixo:0,ativo,foto_url:foto};
+  const dados={nome,telefone:tel||null,ativo,foto_url:foto};
+  const comis={comissao_tipo:tipo,comissao_pct:tipo==='percentual'?pct:0,comissao_fixa:tipo==='fixo'?fixo:0};
   S.editB=null;
-  if(id==='new')await act(sb.from('barbers').insert(dados));
-  else await act(sb.from('barbers').update(dados).eq('id',id));
+  let barberId=id;
+  if(id==='new'){
+    const r=await sb.from('barbers').insert(dados).select('id').single();
+    if(r.error)return alert('Erro ao salvar barbeiro: '+r.error.message);
+    barberId=r.data.id;
+  }else{
+    const r=await sb.from('barbers').update(dados).eq('id',id);
+    if(r.error)return alert('Erro ao salvar barbeiro: '+r.error.message);
+  }
+  const c=await sb.from('barber_comissoes').upsert({barber_id:barberId,...comis});
+  if(c.error)return alert('Erro ao salvar comissão: '+c.error.message);
+  await load(); render();
 }
 function barbeirosAdmin(){
   const f=S.editB;
@@ -575,7 +611,7 @@ function barbeirosAdmin(){
     const b=f==='new'?{nome:'',telefone:'',comissao_pct:40,comissao_tipo:'percentual',comissao_fixa:0,ativo:true,foto_url:null}:bar(f);
     form=`<div class="card" style="border-color:var(--gold)"><h3>${f==='new'?'Novo barbeiro':'Editar barbeiro'}</h3><div style="display:grid;gap:8px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><input id="bn" placeholder="Nome" value="${esc(b.nome)}"><input id="bt" placeholder="Telefone com DDD" inputmode="tel" value="${esc(b.telefone||'')}"><select id="bc-tipo"><option value="percentual" ${b.comissao_tipo!=='fixo'?'selected':''}>Percentual (%)</option><option value="fixo" ${b.comissao_tipo==='fixo'?'selected':''}>Valor fixo por corte (R$)</option></select><input id="bc" type="number" min="0" max="100" step="0.5" placeholder="Comissão %" value="${b.comissao_pct}"><input id="bf-fixo" type="number" min="0" step="0.01" placeholder="Valor fixo por corte (R$)" value="${b.comissao_fixa||0}"><button type="button" onclick="zerarComissao()">Zerar comissão</button><label class="row"><input id="ba" type="checkbox" ${b.ativo?'checked':''} style="width:auto"> Ativo (aparece para clientes)</label><input id="bf" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="row" style="margin-top:12px">${b.foto_url?avatar(b,72):'<span class="mut">Sem foto</span>'}<span class="mut" style="flex:1">Foto de até 2 MB (PNG, JPG ou WEBP). Se não enviar uma nova, a atual é mantida.</span></div><div class="row" style="margin-top:12px"><button class="p" onclick="salvarBarbeiro()">Salvar</button><button onclick="S.editB=null;render()">Cancelar</button>${f!=='new'?`<button class="d" style="margin-left:auto" onclick="excluirItem('barbeiro','${f}')">Excluir</button>`:''}</div></div>`;
   }
-  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Barbeiros</h3><button class="p" onclick="S.editB='new';render()">+ Novo barbeiro</button></div>${form}${S.editDisp?dispForm(S.editDisp):''}<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-bottom:18px">${S.barbers.map(b=>`<div class="card row" style="flex-wrap:nowrap">${avatar(b,48)}<div style="flex:1"><b>${esc(b.nome)}</b>${b.ativo?'':' <span class="tag">inativo</span>'}<div class="mut">${b.comissao_tipo==='fixo'?brl(b.comissao_fixa)+' por corte':b.comissao_pct+'% comissão'}</div></div><button onclick="S.editB='${b.id}';render()">Editar</button><button onclick="S.editDisp='${b.id}';render()">Horários</button><button onclick="toggleAtivo('barbeiro','${b.id}')">${b.ativo?'Inativar':'Ativar'}</button></div>`).join('')}</div>`;
+  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Barbeiros</h3><button class="p" onclick="S.editB='new';render()">+ Novo barbeiro</button></div>${form}${S.editDisp?dispForm(S.editDisp):''}${S.acessoB?acessoForm(S.acessoB):''}<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-bottom:18px">${S.barbers.map(b=>`<div class="card row" style="flex-wrap:nowrap">${avatar(b,48)}<div style="flex:1"><b>${esc(b.nome)}</b>${b.ativo?'':' <span class="tag">inativo</span>'}<div class="mut">${b.comissao_tipo==='fixo'?brl(b.comissao_fixa)+' por corte':b.comissao_pct+'% comissão'}</div></div><button onclick="S.editB='${b.id}';render()">Editar</button><button onclick="S.editDisp='${b.id}';render()">Horários</button><button onclick="S.acessoB='${b.id}';render()">Criar acesso</button><button onclick="toggleAtivo('barbeiro','${b.id}')">${b.ativo?'Inativar':'Ativar'}</button></div>`).join('')}</div>`;
 }
 const svcThumb=(s,w=56)=>s.imagem_url?`<img src="${esc(s.imagem_url)}" alt="${esc(s.nome)}" style="width:${w}px;height:${w}px;border-radius:10px;object-fit:cover;flex:none">`:`<span style="width:${w}px;height:${w}px;border-radius:10px;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--gold);font-size:${Math.round(w/2.4)}px">&#9986;</span>`;
 async function salvarServico(){
