@@ -219,7 +219,7 @@ async function signupCliente(){
   if(!/^[0-9]{10,13}$/.test(t))return alert('Informe o WhatsApp com DDD, ex: 11988887777.');
   if(!e)return alert('Informe seu e-mail.');
   if(p.length<6)return alert('A senha precisa ter pelo menos 6 caracteres.');
-  const {data,error}=await sb.auth.signUp({email:e,password:p,options:{data:{nome:n,telefone:t}}});
+  const {data,error}=await sb.auth.signUp({email:e,password:p,options:{data:{nome:n,telefone:t},emailRedirectTo:window.location.origin+window.location.pathname}});
   if(error)return alert(/already registered/i.test(error.message)?'Este e-mail já tem uma conta. Use Entrar com e-mail e senha. Se não lembrar a senha, fale com a barbearia.':'Não foi possível criar a conta: '+error.message);
   if(!data.session)return alert('Enviamos um link de confirmação para seu e-mail. Depois de confirmar, volte ao app e entre com seu e-mail e senha para concluir o cadastro e agendar.');
   const r=await sb.from('clients').insert({auth_user_id:data.user.id,nome:n,telefone:t}).select('id,nome').single();
