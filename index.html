@@ -49,6 +49,37 @@ nav.bottom button.on{color:var(--gold)}
  aside button.on{background:var(--card2);color:var(--gold)}
  #app{padding:28px 36px;flex:1;margin:0}
 }
+/* ---- Ajustes visuais: topo com logo, botões e letras ---- */
+.tela-topo{display:flex;align-items:center;gap:14px;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.tela-logo{height:52px;width:auto;display:block}
+.tela-topo .mut{font-size:14px}
+button{transition:border-color .15s,background .15s,color .15s}
+button:hover{border-color:var(--gold);color:var(--gold)}
+button.p:hover{color:#111;filter:brightness(1.08)}
+button.d:hover{color:var(--red);border-color:var(--red)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(max-width:899px){
+ body{font-size:17px}
+ h2{font-size:22px;margin-bottom:12px}
+ h3{font-size:19px}
+ .mut{font-size:15px}
+ .tag{font-size:14px;padding:5px 11px}
+ .card{padding:16px}
+ .logo{font-size:22px}
+ .tela-logo{height:44px}
+ button{min-height:46px;padding:10px 14px;font-size:16px;font-weight:500}
+ input,select{font-size:16px;min-height:46px}
+ .kpi b{font-size:26px}
+ nav.bottom{justify-content:flex-start;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+ nav.bottom button{flex:1 0 auto;min-width:104px;min-height:54px;padding:10px 14px;font-size:16px;font-weight:600;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--mut)}
+ nav.bottom button.on{color:var(--gold);background:#2b2415;border-color:var(--gold)}
+}
+@media(min-width:900px){
+ aside .tela-logo{display:none}
+ aside button{font-size:16px;font-weight:500;border-radius:10px;min-height:44px}
+ aside button:hover{background:var(--card2)}
+ aside button.on{font-weight:600}
+}
 </style>
 </head>
 <body>
@@ -637,7 +668,7 @@ function render(){
   side.innerHTML=`<img src="logo.png" alt="ERREJOTA" style="width:150px;margin:0 0 14px">${items}<div style="flex:1"></div><div class="mut" style="padding:0 12px 8px">${esc(S.user.nome)}</div><button onclick="logout()">Sair</button>`;
   nav.innerHTML=items+`<button onclick="logout()">Sair</button>`;
   const avisoInstalacao=S.installNotice&&S.user.role==='cliente'?`<div class="card row" style="border-color:var(--gold);justify-content:space-between"><div style="flex:1;min-width:180px"><b class="gold">Instale o aplicativo da ERREJOTA</b><div class="mut">Acesse seus horários mais rapidamente pela tela inicial do celular.</div></div><button class="p" onclick="instalarApp()">Instalar</button><button onclick="dispensarInstalacao()" aria-label="Fechar aviso">Agora não</button></div>`:'';
-  app.innerHTML=`<div class="logo mh">ERREJOTA <span class="mut" style="font-size:12px;letter-spacing:0">· ${esc(S.user.nome)}</span></div>`+avisoInstalacao+V[S.tab]();
+  app.innerHTML=`<div class="tela-topo"><img src="logo.png" alt="ERREJOTA Barbearia" class="tela-logo"><span class="mut">· ${esc(S.user.nome)}</span></div>`+avisoInstalacao+V[S.tab]();
 }
 
 render();
