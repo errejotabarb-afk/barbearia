@@ -486,13 +486,17 @@ function viewAgenda(){
   }
   const bid=S.agendaBarber&&bar(S.agendaBarber)?S.agendaBarber:null;
   const seletor=`<div class="row" style="margin-bottom:12px"><select onchange="setAgendaBarber(this.value)" style="width:auto"><option value="">Todos os barbeiros</option>${S.barbers.map(b=>`<option value="${b.id}" ${bid===b.id?'selected':''}>${esc(b.nome)}</option>`).join('')}</select></div>`;
+  const aberto=S.mostrarDisp===true;
+  const botao=`<div class="row" style="margin-bottom:12px"><button class="p" onclick="S.mostrarDisp=!S.mostrarDisp;render()">${aberto?'Fechar disponibilidade':'Disponibilidade'}</button></div>`;
   let body;
-  if(bid){
-    body=agendaBarbeiro(bid,date);
+  if(aberto){
+    body=bid?agendaBarbeiro(bid,date):'<p class="mut">Escolha um barbeiro acima para marcar os horários indisponíveis.</p>';
+  }else if(bid){
+    body=S.appts.filter(a=>dia(a)&&a.barber_id===bid).sort((x,y)=>x.starts_at.localeCompare(y.starts_at)).map(a=>row(a,false)).join('')||'<p class="mut">Nenhum agendamento neste dia.</p>';
   }else{
     body=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">`+S.barbers.map(b=>{const l=S.appts.filter(a=>dia(a)&&a.barber_id===b.id);return `<div><h3 class="gold" style="margin-bottom:8px">${esc(b.nome)} <span class="mut">(${l.filter(a=>a.status==='agendado').length} ativos)</span></h3>${l.map(a=>row(a,false)).join('')||'<p class="mut">Sem agendamentos.</p>'}</div>`}).join('')+`</div>`;
   }
-  return head+seletor+body+encForm(S.barbers);
+  return head+seletor+botao+body+encForm(S.barbers);
 }
 function viewCadastros(){return `<h2>Serviços e barbeiros</h2>${barbeariaForm()}<div class="card"><p class="mut">Gerencie os serviços oferecidos e os profissionais da barbearia nesta aba.</p></div>${servicosAdmin()}${barbeirosAdmin()}`}
 function viewComissao(){
