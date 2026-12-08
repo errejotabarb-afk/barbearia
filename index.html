@@ -134,7 +134,7 @@ async function instalarApp(){
   if(/android/i.test(navigator.userAgent))return alert('No Android, abra o menu ⋮ do Chrome e escolha “Instalar app” ou “Adicionar à tela inicial”.');
   alert('Abra este site no navegador do seu celular e use o menu “Instalar app” ou “Adicionar à tela inicial”.');
 }
-let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,historyClientId:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,slotError:'',installNotice:false,installDismissed:false,showSignup:false,recoveryMode:false,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[],clients:[],productSales:[],inactiveDays:45};
+let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pick:null,historyClientId:null,filterDate:today(),draft:{sid:null,bid:'any',date:today(),time:null},slots:null,slotError:'',installNotice:false,installDismissed:false,showSignup:false,recoveryMode:false,barbers:[],services:[],appts:[],pays:[],exps:[],crm:[],clients:[],productSales:[]};
 let RT=null;
 const svc=id=>S.services.find(s=>s.id===id), bar=id=>S.barbers.find(b=>b.id===id);
 const kp=(l,v)=>`<div class="card kpi"><span class="mut">${l}</span><b>${v}</b></div>`;
@@ -149,7 +149,7 @@ async function load(){
     sb.from('payments').select('*'),
     sb.from('expenses').select('*'),
     S.user?.role==='admin'?sb.from('v_clientes_crm').select('*'):Promise.resolve({data:[]}),
-    S.user?.role==='admin'?sb.from('clients').select('id,nome,telefone,created_at,data_nascimento').order('nome'):Promise.resolve({data:[]}),
+    S.user?.role==='admin'?sb.from('clients').select('id,nome,telefone,created_at').order('nome'):Promise.resolve({data:[]}),
     S.user?.role==='admin'?sb.from('product_sales').select('*').order('sold_at',{ascending:false}):Promise.resolve({data:[]})
   ]);
   r.forEach(x=>{if(x.error)console.error(x.error)});
@@ -509,10 +509,26 @@ function viewComissao(){
     (ps.map(p=>`<div class="card row" style="justify-content:space-between"><span>${fmtD(dayOf(p.paid_at))} · ${esc(p.method)}</span><b class="gold">${brl(p.commission_amount)}</b></div>`).join('')||'<p class="mut">Sem atendimentos no mês.</p>');
 }
 function viewPainel(){
-  const k=stats(), t=today();
+  const k=stats(), t=today(), mesAtual=mesOf(t);
   const prox=S.appts.filter(a=>dayOf(a.starts_at)===t&&a.status==='agendado').slice(0,5);
-  return `<h2>Painel</h2><div class="grid">${kp('Faturamento do dia',brl(k.dia))}${kp('Faturamento do mês',brl(k.mes))}${kp('Ticket médio',brl(k.ticket))}${kp('Atendimentos no mês',k.atend)}</div>
-  <h2 style="margin-top:18px">Próximos de hoje</h2>`+(prox.map(a=>row(a,true)).join('')||'<p class="mut">Nenhum agendamento pendente.</p>');
+  const comAgendamento=new Set(S.appts.map(a=>a.client_id));
+  const semAgendamento=S.clients.filter(c=>!comAgendamento.has(c.id));
+  const retornosPendentes=S.clients.filter(c=>{
+    const visitas=S.appts.filter(a=>a.client_id===c.id&&a.status==='concluido').sort((a,b)=>b.starts_at.localeCompare(a.starts_at));
+    const temFuturo=S.appts.some(a=>a.client_id===c.id&&a.status==='agendado'&&dayOf(a.starts_at)>=t);
+    return visitas.length&&!temFuturo&&diasEntre(dayOf(visitas[0].starts_at),t)>=15;
+  });
+  const novos=S.clients.filter(c=>c.created_at&&mesOf(dayOf(c.created_at))===mesAtual).length;
+  const baseMes=new Date(`${t}T12:00:00`);baseMes.setDate(1);const meses=Array.from({length:6},(_,i)=>{const d=new Date(baseMes);d.setMonth(baseMes.getMonth()-(5-i));return new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(d).slice(0,7)});
+  const serie=meses.map(m=>({m,valor:S.pays.filter(p=>mesOf(dayOf(p.paid_at))===m).reduce((a,p)=>a+Number(p.amount||0),0)}));
+  const maxSerie=Math.max(1,...serie.map(x=>x.valor));
+  const grafico=serie.map(x=>`<div style="flex:1;min-width:38px;text-align:center"><div style="height:126px;display:flex;align-items:flex-end;justify-content:center;background:var(--card2);border-radius:8px 8px 0 0;overflow:hidden"><div title="${brl(x.valor)}" style="width:65%;height:${Math.max(3,x.valor/maxSerie*100)}%;background:var(--gold);border-radius:6px 6px 0 0"></div></div><div class="mut" style="font-size:11px;margin-top:6px">${x.m.slice(5)}</div><div style="font-size:10px;color:var(--mut)">${brl(x.valor)}</div></div>`).join('');
+  return `<div class="row" style="justify-content:space-between;align-items:flex-end"><div><h2>Painel gerencial</h2><p class="mut">Visão geral da ERREJOTA · ${fmtD(t)}/${t.slice(0,4)}</p></div><button class="no-print" onclick="tab('relatorios')">Ver relatórios completos</button></div>
+  <div class="grid">${kp('Faturamento do dia',brl(k.dia))}${kp('Faturamento do mês',brl(k.mes))}${kp('Ticket médio',brl(k.ticket))}${kp('Atendimentos no mês',k.atend)}</div>
+  <h3 style="margin:18px 0 8px">Indicadores de clientes</h3><div class="grid">${kp('Clientes cadastrados',S.clients.length)}${kp('Novos neste mês',novos)}${kp('Sem nenhum agendamento',semAgendamento.length)}${kp('15+ dias sem retornar',retornosPendentes.length)}</div>
+  <div class="card" style="margin-top:12px"><h3>Faturamento · últimos 6 meses</h3><div class="row" style="align-items:flex-end;gap:10px;margin-top:16px">${grafico}</div><p class="mut" style="margin-top:10px">Valores calculados a partir dos pagamentos registrados.</p></div>
+  <div class="grid"><div class="card"><h3>Precisam de atenção</h3><p style="margin:10px 0"> <b class="gold">${semAgendamento.length}</b> clientes cadastrados sem agendamento.</p><p style="margin:10px 0"><b class="gold">${retornosPendentes.length}</b> clientes há 15 dias ou mais sem retornar.</p><button class="p" onclick="tab('relatorios')">Abrir lista de clientes</button></div><div class="card"><h3>Resumo da operação</h3><p style="margin:10px 0">Despesas do mês: <b>${brl(k.despesas)}</b></p><p style="margin:10px 0">Saldo do mês: <b class="gold">${brl(k.saldo)}</b></p><p style="margin:10px 0">Agendamentos registrados: <b>${S.appts.length}</b></p></div></div>
+  <h3 style="margin:18px 0 8px">Próximos de hoje</h3>`+(prox.map(a=>row(a,true)).join('')||'<p class="mut">Nenhum agendamento pendente.</p>');
 }
 function diasEntre(a,b){return Math.floor((Date.parse(`${b}T12:00:00`)-Date.parse(`${a}T12:00:00`))/86400000)}
 function somarDias(iso,n){const d=new Date(`${iso}T12:00:00`);d.setDate(d.getDate()+n);return new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(d)}
@@ -536,15 +552,6 @@ function dadosRelatorios(){
   for(const x of byId.values())x.visits.sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
   return [...byId.values()];
 }
-function salvarFiltroInatividade(value){S.inactiveDays=Number(value)||45;render()}
-async function salvarAniversario(){
-  const id=$('#birth-client')?.value, date=$('#birth-date')?.value||null;
-  if(!id)return alert('Selecione um cliente.');
-  const {error}=await sb.from('clients').update({data_nascimento:date}).eq('id',id);
-  if(error)return alert('Não foi possível salvar o aniversário: '+error.message);
-  await load();render();
-}
-function preencherAniversario(id){const c=S.clients.find(x=>x.id===id);const input=$('#birth-date');if(input)input.value=c?.data_nascimento||''}
 async function registrarConsumo(){
   const client_id=$('#sale-client')?.value, product_name=$('#sale-name')?.value.trim(), item_type=$('#sale-type')?.value||'produto', quantity=Number($('#sale-qty')?.value), priceInput=$('#sale-price')?.value, unit_price=Number(priceInput);
   if(!client_id)return alert('Selecione o cliente.');
@@ -562,43 +569,47 @@ async function excluirConsumo(id){
   await load();render();
 }
 function viewRelatorios(){
-  const all=dadosRelatorios(), todayISO=today(), cutoff=somarDias(todayISO,-60);
-  const inactive=all.map(x=>({...x,days:x.visits.length?diasEntre(dayOf(x.visits[x.visits.length-1].starts_at),todayISO):null})).filter(x=>x.days!==null&&x.days>=S.inactiveDays).sort((a,b)=>b.days-a.days);
+  const all=dadosRelatorios(), hoje=today(), cutoff=somarDias(hoje,-60);
+  const comAgendamento=new Set(S.appts.map(a=>a.client_id));
+  const semAgendamento=S.clients.filter(c=>!comAgendamento.has(c.id)).sort((a,b)=>(a.nome||'').localeCompare(b.nome||''));
+  const retornos=all.map(x=>{
+    const ultima=x.visits.length?x.visits[x.visits.length-1]:null;
+    const dias=ultima?Math.max(0,diasEntre(dayOf(ultima.starts_at),hoje)):null;
+    const agendadoFuturo=S.appts.some(a=>a.client_id===x.id&&a.status==='agendado'&&dayOf(a.starts_at)>=hoje);
+    return {...x,ultima,dias,agendadoFuturo};
+  }).filter(x=>x.ultima&&x.dias>=15&&!x.agendadoFuturo).sort((a,b)=>b.dias-a.dias);
   const frequency=all.map(x=>{const gaps=x.visits.slice(1).map((v,i)=>diasEntre(dayOf(x.visits[i].starts_at),dayOf(v.starts_at)));return {...x,avg:gaps.length?gaps.reduce((a,b)=>a+b,0)/gaps.length:null}}).filter(x=>x.avg!==null).sort((a,b)=>a.avg-b.avg);
   const eligible=all.filter(x=>x.visits.length&&dayOf(x.visits[0].starts_at)<=cutoff);
   const returned=eligible.filter(x=>x.visits.slice(1).some(v=>{const gap=diasEntre(dayOf(x.visits[0].starts_at),dayOf(v.starts_at));return gap>0&&gap<=60}));
   const retention=eligible.length?Math.round(returned.length*100/eligible.length):0;
-  const abc=all.filter(x=>x.spent>0).sort((a,b)=>b.spent-a.spent), abcTotal=abc.reduce((s,c)=>s+c.spent,0);let accum=0;const abcRows=abc.map(x=>{const before=accum*100/abcTotal;accum+=x.spent;const cls=before<80?'A':before<95?'B':'C';return `<tr>${td(`<b>${cls}</b>`)}${td(esc(x.nome))}${td(brl(x.spent))}${td(`${x.visits.length} visitas`)}</tr>`});
+  const abc=all.filter(x=>x.spent>0).sort((a,b)=>b.spent-a.spent), abcTotal=abc.reduce((s,c)=>s+c.spent,0);let accum=0;
+  const abcRows=abc.map(x=>{const before=abcTotal?accum*100/abcTotal:0;accum+=x.spent;const cls=before<80?'A':before<95?'B':'C';return `<tr>${td(`<b>${cls}</b>`)}${td(esc(x.nome))}${td(brl(x.spent))}${td(`${x.visits.length} visitas`)}</tr>`});
   const prefRows=all.filter(x=>x.combos.size).map(x=>{const top=[...x.combos].sort((a,b)=>b[1]-a[1])[0];return {x,top}}).sort((a,b)=>b.top[1]-a.top[1]).map(({x,top})=>`<tr>${td(esc(x.nome))}${td(esc(top[0]))}${td(`${top[1]} vezes`)}</tr>`);
   const days=Array(7).fill(0), hours=new Map();
   S.appts.filter(a=>a.status==='concluido').forEach(a=>{const date=dayOf(a.starts_at),weekday=new Date(`${date}T12:00:00`).getDay(),hour=timeOf(a.starts_at).slice(0,2)+':00';days[weekday]++;hours.set(hour,(hours.get(hour)||0)+1)});
   const dayRows=days.map((n,i)=>`<tr>${td(DIAS[i])}${td(String(n))}</tr>`);
   const hourRows=[...hours].sort((a,b)=>a[0].localeCompare(b[0])).map(([h,n])=>`<tr>${td(h)}${td(String(n))}</tr>`);
   const bookings=all.map(x=>{const past=x.bookings.filter(a=>a.status!=='agendado'),total=past.length,noshow=past.filter(a=>a.status==='noshow').length,cancel=past.filter(a=>a.status==='cancelado').length;return {...x,total,noshow,cancel,rate:total?noshow*100/total:0,cancelRate:total?cancel*100/total:0}}).filter(x=>x.total).sort((a,b)=>b.rate-a.rate||b.noshow-a.noshow);
-  const nextBday=x=>{if(!x.data_nascimento)return null;const md=x.data_nascimento.slice(5),year=Number(todayISO.slice(0,4));let date=`${year}-${md}`;if(date<todayISO)date=`${year+1}-${md}`;return date};
-  const birthdays=all.filter(x=>x.data_nascimento).map(x=>({...x,next:nextBday(x)})).sort((a,b)=>a.next.localeCompare(b.next));
-  const weekBirthdays=birthdays.filter(x=>diasEntre(todayISO,x.next)<=6);
-  const monthBirthdays=birthdays.filter(x=>x.data_nascimento.slice(5,7)===todayISO.slice(5,7));
-  const latestBuys=new Map();all.forEach(x=>x.productBuys.forEach(s=>{const key=`${x.id}|${s.product_name.toLowerCase()}`;if(!latestBuys.has(key))latestBuys.set(key,{x,s,days:diasEntre(dayOf(s.sold_at),todayISO)})}));
+  const latestBuys=new Map();all.forEach(x=>x.productBuys.forEach(s=>{const key=`${x.id}|${s.product_name.toLowerCase()}`;if(!latestBuys.has(key))latestBuys.set(key,{x,s,days:diasEntre(dayOf(s.sold_at),hoje)})}));
   const dueProducts=[...latestBuys.values()].filter(v=>v.days>=30&&v.days<=60).sort((a,b)=>b.days-a.days);
   const productRows=dueProducts.map(({x,s,days})=>`<tr>${td(esc(x.nome))}${td(esc(s.product_name))}${td(fmtD(dayOf(s.sold_at)))}${td(`${days} dias`)}${td(linkWhatsApp(x.telefone,x.nome,`Talvez esteja na hora de repor ${s.product_name}. Quer reservar na ERREJOTA?`))}</tr>`);
+  const semAgendamentoRows=semAgendamento.map(c=>`<tr>${td(esc(c.nome))}${td(esc(c.telefone||'—'))}${td(c.created_at?fmtD(dayOf(c.created_at)):'—')}${td(linkWhatsApp(c.telefone,c.nome,'Vimos que você se cadastrou na ERREJOTA, mas ainda não marcou seu primeiro horário. Quer conhecer nossos serviços e agendar?','Convidar para agendar'))}</tr>`);
+  const retornoRows=retornos.map(x=>`<tr>${td(esc(x.nome))}${td(esc(x.telefone||'—'))}${td(fmtD(dayOf(x.ultima.starts_at)))}${td(`<b style="color:var(--red)">${x.dias} dias</b>`)}${td(linkWhatsApp(x.telefone,x.nome,'Sentimos sua falta! Já faz um tempinho desde seu último atendimento. Vamos reservar seu próximo horário?','Chamar no WhatsApp'))}</tr>`);
+  const novosMes=S.clients.filter(c=>c.created_at&&mesOf(dayOf(c.created_at))===mesOf(hoje)).length;
   const clientOpts=S.clients.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   const saleRows=S.productSales.slice(0,20).map(s=>`<tr>${td(esc(S.clients.find(c=>c.id===s.client_id)?.nome||'Cliente'))}${td(`${s.item_type==='bar'?'Bar':'Produto'} · ${esc(s.product_name)} × ${s.quantity}`)}${td(brl(Number(s.unit_price)*Number(s.quantity)))}${td(fmtD(dayOf(s.sold_at)))}${td(`<button class="d" onclick="excluirConsumo('${s.id}')">Excluir</button>`)}</tr>`);
-  const birthdayRows=weekBirthdays.map(x=>`<tr>${td(fmtD(x.next))}${td(esc(x.nome))}${td(linkWhatsApp(x.telefone,x.nome,'Feliz aniversário! A ERREJOTA Barbearia deseja um ótimo dia. Passe para comemorar com um cuidado especial.'))}</tr>`);
-  const monthRows=monthBirthdays.map(x=>`<tr>${td(fmtD(x.data_nascimento))}${td(esc(x.nome))}${td(linkWhatsApp(x.telefone,x.nome,'Feliz aniversário! A ERREJOTA Barbearia deseja um ótimo dia. Passe para comemorar com um cuidado especial.'))}</tr>`);
-  return `<h2>Relatórios de clientes</h2><p class="mut" style="margin:-4px 0 12px">Indicadores calculados com visitas concluídas, resultados dos agendamentos e vendas registradas.</p>
-  <section class="card"><div class="row" style="justify-content:space-between"><h3>Retenção e retorno</h3><label class="mut">Considerar inativo após <select style="width:auto" onchange="salvarFiltroInatividade(this.value)"><option value="30" ${S.inactiveDays===30?'selected':''}>30 dias</option><option value="45" ${S.inactiveDays===45?'selected':''}>45 dias</option></select></label></div>
-  <h4 style="margin:14px 0 6px">Clientes inativos (risco de churn)</h4>${tabelaRelatorio(['Cliente','Última visita','Dias sem voltar','WhatsApp'],inactive.slice(0,100).map(x=>`<tr>${td(esc(x.nome))}${td(fmtD(dayOf(x.visits[x.visits.length-1].starts_at)))}${td(String(x.days))}${td(linkWhatsApp(x.telefone,x.nome,'Sentimos sua falta na ERREJOTA Barbearia. Que tal agendar seu próximo horário?'))}</tr>`))}
-  <h4 style="margin:14px 0 6px">Frequência média por cliente</h4>${tabelaRelatorio(['Cliente','Intervalo médio','Visitas concluídas'],frequency.map(x=>`<tr>${td(esc(x.nome))}${td(`${Math.round(x.avg)} dias`)}${td(String(x.visits.length))}</tr>`))}
+  return `<div class="rel-head"><div style="flex:1"><h2>Dashboard e relatórios</h2><div class="mut">Indicadores de relacionamento, retorno e comportamento dos clientes · Atualizado em ${fmtD(hoje)}/${hoje.slice(0,4)}</div></div><button class="p no-print" onclick="window.print()">Imprimir / PDF</button></div>
+  <div class="grid">${kp('Total de clientes',S.clients.length)}${kp('Novos neste mês',novosMes)}${kp('Sem agendamento',semAgendamento.length)}${kp('15+ dias sem retornar',retornos.length)}</div>
+  <section class="card" style="margin-top:12px"><h3>Clientes cadastrados que nunca agendaram</h3><p class="mut" style="margin:6px 0 12px">Lista clientes sem nenhum registro de agendamento, inclusive cancelamentos não são tratados como ausência de cadastro: basta existir um agendamento para sair desta lista.</p>${tabelaRelatorio(['Cliente','WhatsApp','Cadastro','Ação'],semAgendamentoRows)}</section>
+  <section class="card"><div class="row" style="justify-content:space-between"><h3>Clientes há 15 dias ou mais sem retornar</h3><span class="tag">A partir de 15 dias</span></div><p class="mut" style="margin:6px 0 12px">Considera a última visita concluída. Clientes com um agendamento futuro confirmado são retirados desta lista.</p>${tabelaRelatorio(['Cliente','Telefone','Último atendimento','Dias sem voltar','Contato'],retornoRows)}</section>
+  <section class="card"><h3>Retenção e frequência</h3><h4 style="margin:12px 0 6px">Frequência média por cliente</h4>${tabelaRelatorio(['Cliente','Intervalo médio','Visitas concluídas'],frequency.map(x=>`<tr>${td(esc(x.nome))}${td(`${Math.round(x.avg)} dias`)}${td(String(x.visits.length))}</tr>`))}
   <h4 style="margin:14px 0 6px">Retenção de novos clientes</h4><p>${eligible.length?`${returned.length} de ${eligible.length} clientes voltaram nos 60 dias após a primeira visita (${retention}%).`:'Ainda não há clientes com 60 dias de histórico para medir esta taxa.'}</p><p class="mut">A coorte considera clientes cuja primeira visita concluída ocorreu há pelo menos 60 dias.</p></section>
   <section class="card"><h3>Perfil e consumo</h3><h4 style="margin:12px 0 6px">Curva ABC de clientes · serviços e vendas registradas</h4>${tabelaRelatorio(['Faixa','Cliente','Faturamento registrado','Visitas'],abcRows)}<p class="mut">Produtos e consumo do bar entram no cálculo quando registrados no formulário abaixo.</p>
   <h4 style="margin:14px 0 6px">Preferência de profissional e serviços</h4>${tabelaRelatorio(['Cliente','Combinação mais frequente','Ocorrências'],prefRows)}
   <h4 style="margin:14px 0 6px">Reposição de produtos (30 a 60 dias)</h4>${tabelaRelatorio(['Cliente','Produto','Última compra','Há','WhatsApp'],productRows)}
   <h4 style="margin:14px 0 6px">Registrar produto ou consumo do bar</h4><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr))"><select id="sale-client"><option value="">Cliente</option>${clientOpts}</select><select id="sale-type"><option value="produto">Produto</option><option value="bar">Consumo do bar</option></select><input id="sale-name" placeholder="Nome do item"><input id="sale-qty" type="number" min="1" step="1" value="1" placeholder="Quantidade"><input id="sale-price" type="number" min="0" step="0.01" placeholder="Preço unitário"><button class="p" onclick="registrarConsumo()">Registrar venda</button></div><h4 style="margin:14px 0 6px">Vendas registradas recentemente</h4>${tabelaRelatorio(['Cliente','Item','Total','Data','Ação'],saleRows)}</section>
   <section class="card"><h3>Comportamento e agenda</h3><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))"><div><h4>Dias da semana · visitas concluídas</h4>${tabelaRelatorio(['Dia','Visitas'],dayRows)}</div><div><h4>Horários · visitas concluídas</h4>${tabelaRelatorio(['Hora','Visitas'],hourRows)}</div></div>
-  <h4 style="margin:14px 0 6px">Faltas e cancelamentos por cliente</h4>${tabelaRelatorio(['Cliente','Agendamentos','Faltas','Taxa de faltas','Cancelamentos'],bookings.map(x=>`<tr>${td(esc(x.nome))}${td(String(x.total))}${td(String(x.noshow))}${td(`${x.rate.toFixed(0)}%`)}${td(`${x.cancel} (${x.cancelRate.toFixed(0)}%)`)}</tr>`))}</section>
-  <section class="card"><h3>Aniversariantes</h3><h4 style="margin:12px 0 6px">Próximos 7 dias</h4>${tabelaRelatorio(['Data','Cliente','WhatsApp'],birthdayRows)}<h4 style="margin:14px 0 6px">Este mês</h4>${tabelaRelatorio(['Data','Cliente','WhatsApp'],monthRows)}
-  <h4 style="margin:14px 0 6px">Cadastrar ou atualizar aniversário</h4><div class="row"><select id="birth-client" style="flex:2;min-width:180px" onchange="preencherAniversario(this.value)"><option value="">Selecione um cliente</option>${clientOpts}</select><input id="birth-date" type="date" style="flex:1;min-width:150px"><button class="p" onclick="salvarAniversario()">Salvar</button></div><p class="mut" style="margin-top:6px">Com ${birthdays.length} aniversário(s) cadastrado(s) entre ${S.clients.length} clientes.</p></section>`;
+  <h4 style="margin:14px 0 6px">Faltas e cancelamentos por cliente</h4>${tabelaRelatorio(['Cliente','Agendamentos','Faltas','Taxa de faltas','Cancelamentos'],bookings.map(x=>`<tr>${td(esc(x.nome))}${td(String(x.total))}${td(String(x.noshow))}${td(`${x.rate.toFixed(0)}%`)}${td(`${x.cancel} (${x.cancelRate.toFixed(0)}%)`)}</tr>`))}</section>`;
 }
 function viewClientes(){
   const t=today(), hb=S.histBarber&&bar(S.histBarber)?S.histBarber:null;
