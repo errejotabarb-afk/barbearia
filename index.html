@@ -93,7 +93,7 @@ const sb = supabase.createClient(
   'https://psdrvomatnihwvklcsxm.supabase.co',
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBzZHJ2b21hdG5paHd2a2xjc3htIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMDgyNDMsImV4cCI6MjExMTg4NDI0M30.pXtJxZgk3bl5Q2WdStfaTGQNOSKRgKzotdE9iyFo17U'
 );
-const TZ='America/Sao_Paulo', BARBER_WA='5511988887777';
+const TZ='America/Sao_Paulo';
 const $=q=>document.querySelector(q), pad=n=>String(n).padStart(2,'0');
 const dayOf=iso=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(new Date(iso));
 const timeOf=iso=>new Intl.DateTimeFormat('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(new Date(iso));
@@ -138,7 +138,7 @@ let S={editDisp:null,disp:[],editS:null,editB:null,user:null,tab:'',flash:'',pic
 let RT=null;
 const svc=id=>S.services.find(s=>s.id===id), bar=id=>S.barbers.find(b=>b.id===id);
 const kp=(l,v)=>`<div class="card kpi"><span class="mut">${l}</span><b>${v}</b></div>`;
-const waLink=(sv,br,iso)=>`https://wa.me/${BARBER_WA}?text=${encodeURIComponent(`Olá! Confirmo meu agendamento na ERREJOTA: ${sv} com ${br} em ${fmtD(dayOf(iso))} às ${timeOf(iso)}.`)}`;
+const waLink=(sv,br,iso)=>`https://wa.me/${(()=>{const d=String((S.barbearia||{}).telefone||'').replace(/\D/g,'');return d?(d.startsWith('55')?d:'55'+d):''})()}?text=${encodeURIComponent(`Olá! Confirmo meu agendamento na ERREJOTA: ${sv} com ${br} em ${fmtD(dayOf(iso))} às ${timeOf(iso)}.`)}`;
 
 // ---------- Dados ----------
 async function load(){
@@ -217,7 +217,7 @@ async function entrar(){
 async function signupCliente(){
   const n=$('#sn').value.trim(), t=$('#st').value.replace(/\D/g,''), e=$('#se').value.trim(), p=$('#sp').value;
   if(n.split(/\s+/).filter(Boolean).length<2)return alert('Informe seu nome completo (nome e sobrenome).');
-  if(!/^[0-9]{10,13}$/.test(t))return alert('Informe o WhatsApp com DDD, ex: 11988887777.');
+  if(!/^[0-9]{10,13}$/.test(t))return alert('Informe o WhatsApp com DDD, ex: 21900000000.');
   if(!e)return alert('Informe seu e-mail.');
   if(p.length<6)return alert('A senha precisa ter pelo menos 6 caracteres.');
   const {data,error}=await sb.auth.signUp({email:e,password:p,options:{data:{nome:n,telefone:t},emailRedirectTo:window.location.origin+window.location.pathname}});
@@ -284,7 +284,7 @@ async function book(){
   const {data,error}=await sb.from('appointments').insert({client_id:S.user.id,barber_id:slot.barber_id,service_id:d.sid,starts_at:iso,ends_at:iso}).select().single();
   if(error)return alert(error.code==='23P01'?'Este horário acabou de ser ocupado. Escolha outro.':error.message);
   const sv=svc(d.sid), br=bar(slot.barber_id);
-  S.flash=`<div class="card" style="border-color:var(--gold)"><b class="gold">Agendamento confirmado!</b><div class="mut">${fmtD(dayOf(data.starts_at))} às ${timeOf(data.starts_at)} · ${esc(br.nome)}</div><a class="tag" style="color:#4fbf7a;margin-top:8px;display:inline-block" href="${waLink(sv.nome,br.nome,data.starts_at)}" target="_blank">Enviar comprovante pelo WhatsApp</a></div>`;
+  S.flash=`<div class="card" style="border-color:var(--gold)"><b class="gold">Agendamento confirmado!</b><div class="mut">${fmtD(dayOf(data.starts_at))} às ${timeOf(data.starts_at)} · ${esc(br.nome)}</div></div>`;
   S.tab='meus'; d.time=null;
   await load(); loadSlots(); render();
 }
