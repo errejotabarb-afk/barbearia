@@ -182,7 +182,7 @@ async function start(){
   if(S.recoveryMode){S.user=null;return render()}
   if(!session){S.user=null;return render()}
   const m=session.user.app_metadata||{};
-  if(m.role==='admin') S.user={role:'admin',nome:'Dono'};
+  if(m.role==='admin') S.user={role:'admin',nome:'Administrador'};
   else if(m.role==='barbeiro') S.user={role:'barbeiro',id:m.barber_id,nome:''};
   else{
     let {data:c,error}=await sb.from('clients').select('id,nome').eq('auth_user_id',session.user.id).maybeSingle();
