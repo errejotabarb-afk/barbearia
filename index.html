@@ -467,12 +467,14 @@ function agendaBarbeiro(bid,date){
     const bloq=bloqueados.some(x=>timeOf(x.starts_at)===h);
     const iniciam=marcados.filter(a=>emSlot(a,h));
     if(iniciam.length)return iniciam.map(a=>row(a,false)).join('');
+    if(Date.parse(`${date}T${h}:00-03:00`)<=Date.now())return '';
     if(marcados.some(a=>sobrepoe(a,h)))return `<div class="card mut"><b>${h}</b> · horário ocupado por atendimento em andamento</div>`;
     return `<div class="card row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><b>${h}</b> <span class="tag" style="color:${bloq?'var(--red)':'#4fbf7a'}">${bloq?'Indisponível':'Livre'}</span></div><button onclick="toggleBloqueio('${bid}','${h}','${date}',${!bloq})">${bloq?'Liberar horário':'Marcar indisponível'}</button></div>`;
   }).join('');
   const fora=marcados.filter(a=>!slots.some(h=>emSlot(a,h)));
   const foraHtml=fora.length?`<h4 style="margin:14px 0 6px">Fora do expediente</h4>`+fora.map(a=>row(a,false)).join(''):'';
-  return cabecalho+linhas+foraHtml;
+  const vazio=(!linhas.trim()&&!foraHtml)?'<p class="mut">Não há horários futuros para marcar nesta data.</p>':'';
+  return cabecalho+linhas+vazio+foraHtml;
 }
 function viewAgenda(){
   const adm=S.user.role==='admin', date=S.filterDate;
