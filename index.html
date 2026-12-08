@@ -381,12 +381,19 @@ async function salvarBarbearia(){
 function telaSuspensa(){
   return `<div class="tela-topo"><img src="logo.png" alt="ERREJOTA Barbearia" class="tela-logo"></div><div class="card" style="border-color:var(--red)"><h2>Acesso suspenso</h2><p class="mut" style="margin:8px 0 14px">O acesso ao sistema está suspenso por falta de pagamento da mensalidade. Seus dados continuam guardados e serão liberados assim que o pagamento for confirmado.</p>${waLinkMsg('21999153391','Olá! Quero regularizar a mensalidade para liberar o acesso ao sistema.','Falar no WhatsApp')}</div>`;
 }
+const PIX_CODE='00020126360014BR.GOV.BCB.PIX0114+55219991533915204000053039865406100.005802BR5914Diego Viniicus6008Brasilia62070503***6304A2F2';
+const PIX_ICON='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:currentColor;display:block"><rect x="4" y="4" width="6" height="6" rx="1.2" transform="rotate(45 7 7)"/><rect x="14" y="4" width="6" height="6" rx="1.2" transform="rotate(45 17 7)"/><rect x="4" y="14" width="6" height="6" rx="1.2" transform="rotate(45 7 17)"/><rect x="14" y="14" width="6" height="6" rx="1.2" transform="rotate(45 17 17)"/></svg>';
+async function copiarPix(btn){
+  try{await navigator.clipboard.writeText(PIX_CODE);}
+  catch(e){const ta=document.createElement('textarea');ta.value=PIX_CODE;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();}
+  if(btn){const old=btn.innerHTML;btn.textContent='Código copiado!';setTimeout(()=>{btn.innerHTML=old},2000);}
+}
 function avisoVencimento(){
   if(S.user?.role!=='admin'||!S.assin)return '';
   const left=diasEntre(today(),S.assin.vencimento);
   if(left<0||left>5)return '';
   const quando=left===0?'hoje':`em ${left} ${left===1?'dia':'dias'}`;
-  return `<div class="card" style="border-color:var(--gold);margin-bottom:16px"><b class="gold">Mensalidade vence ${quando} (${fmtD(S.assin.vencimento)})</b><div class="mut" style="margin:6px 0 10px">Para renovar o acesso, fale com a ERREJOTA antes do vencimento.</div>${waLinkMsg('21999153391','Olá! Quero renovar a mensalidade do sistema da barbearia.','Falar no WhatsApp')}</div>`;
+  return `<div class="card" style="border-color:var(--gold);margin-bottom:16px"><b class="gold">Mensalidade vence ${quando} (${fmtD(S.assin.vencimento)})</b><div class="mut" style="margin:6px 0 10px">Para renovar o acesso, pague pelo PIX ou fale com a ERREJOTA antes do vencimento.</div><div class="row" style="gap:10px"><button onclick="copiarPix(this)" style="background:#32BCAD;border-color:#32BCAD;color:#fff;display:inline-flex;align-items:center;gap:8px;font-weight:600">${PIX_ICON}Pague com PIX</button>${waLinkMsg('21999153391','Olá! Quero renovar a mensalidade do sistema da barbearia.','Falar no WhatsApp')}</div></div>`;
 }
 function row(a,showBarber){
   const sv=a.services||{}, cl=a.clients||{}, [lab,col]=ST[a.status];
