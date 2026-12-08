@@ -479,7 +479,10 @@ function viewAgenda(){
   const dia=a=>dayOf(a.starts_at)===date;
   const head=`<div class="row" style="justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2>Agenda</h2><input type="date" value="${date}" style="width:auto" onchange="S.filterDate=this.value;render()"></div>`;
   if(!adm){
-    return head+agendaBarbeiro(S.user.id,date)+encForm(S.barbers.filter(b=>b.id===S.user.id));
+    const aberto=S.mostrarDisp===true;
+    const lista=S.appts.filter(dia).sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).map(a=>row(a,false)).join('')||'<p class="mut">Nenhum agendamento neste dia.</p>';
+    const botao=`<div class="row" style="margin-bottom:12px"><button class="p" onclick="S.mostrarDisp=!S.mostrarDisp;render()">${aberto?'Fechar disponibilidade':'Disponibilidade'}</button></div>`;
+    return head+botao+(aberto?agendaBarbeiro(S.user.id,date):lista)+encForm(S.barbers.filter(b=>b.id===S.user.id));
   }
   const bid=S.agendaBarber&&bar(S.agendaBarber)?S.agendaBarber:null;
   const seletor=`<div class="row" style="margin-bottom:12px"><select onchange="setAgendaBarber(this.value)" style="width:auto"><option value="">Todos os barbeiros</option>${S.barbers.map(b=>`<option value="${b.id}" ${bid===b.id?'selected':''}>${esc(b.nome)}</option>`).join('')}</select></div>`;
