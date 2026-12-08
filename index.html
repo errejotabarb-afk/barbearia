@@ -393,7 +393,7 @@ function avisoVencimento(){
   const left=diasEntre(today(),S.assin.vencimento);
   if(left<0||left>5)return '';
   const quando=left===0?'hoje':`em ${left} ${left===1?'dia':'dias'}`;
-  return `<div class="card" style="border-color:var(--gold);margin-bottom:16px"><b class="gold">Mensalidade vence ${quando} (${fmtD(S.assin.vencimento)})</b><div class="mut" style="margin:6px 0 10px">Para renovar o acesso, pague pelo PIX ou fale com a ERREJOTA antes do vencimento.</div><div class="row" style="gap:10px"><button onclick="copiarPix(this)" style="background:#32BCAD;border-color:#32BCAD;color:#fff;display:inline-flex;align-items:center;gap:8px;font-weight:600">${PIX_ICON}Pague com PIX</button>${waLinkMsg('21999153391','Olá! Quero renovar a mensalidade do sistema da barbearia.','Falar no WhatsApp')}</div></div>`;
+  return `<div class="card" style="border-color:var(--gold);margin-bottom:16px"><b class="gold">Mensalidade vence ${quando} (${fmtD(S.assin.vencimento)})</b><div class="mut" style="margin:6px 0 10px">Para renovar o acesso, pague pelo PIX ou fale com a DDR INFO antes do vencimento.</div><div class="row" style="gap:10px"><button onclick="copiarPix(this)" style="background:#32BCAD;border-color:#32BCAD;color:#fff;display:inline-flex;align-items:center;gap:8px;font-weight:600">${PIX_ICON}Pague com PIX</button>${waLinkMsg('21999153391','Olá! Quero renovar a mensalidade do sistema da barbearia.','Falar no WhatsApp')}</div></div>`;
 }
 function row(a,showBarber){
   const sv=a.services||{}, cl=a.clients||{}, [lab,col]=ST[a.status];
