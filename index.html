@@ -157,6 +157,7 @@ async function load(){
   S.disp=(await sb.from('barber_disponibilidade').select('*')).data||[];
   S.comis=(await sb.from('barber_comissoes').select('*')).data||[];
   S.barbearia=(await sb.from('barbearia').select('*').maybeSingle()).data||{};
+  S.assin=(await sb.from('assinatura').select('*').maybeSingle()).data||null;
   S.barbers=S.barbers.map(b=>{const c=S.comis.find(x=>x.barber_id===b.id);return {...b,comissao_tipo:c?.comissao_tipo??b.comissao_tipo??'percentual',comissao_pct:c?.comissao_pct??b.comissao_pct??0,comissao_fixa:c?.comissao_fixa??b.comissao_fixa??0}});
   S.bloqueios=(S.user?.role==='admin'||S.user?.role==='barbeiro')?((await sb.from('barber_bloqueios').select('*')).data||[]):[];
 }
@@ -376,6 +377,16 @@ async function salvarBarbearia(){
   const r=await sb.from('barbearia').upsert({id:1,nome,endereco:endereco||null,telefone:telefone||null});
   if(r.error)return alert('Erro ao salvar: '+r.error.message);
   await load(); render();
+}
+function telaSuspensa(){
+  return `<div class="tela-topo"><img src="logo.png" alt="ERREJOTA Barbearia" class="tela-logo"></div><div class="card" style="border-color:var(--red)"><h2>Acesso suspenso</h2><p class="mut" style="margin:8px 0 14px">O acesso ao sistema está suspenso por falta de pagamento da mensalidade. Seus dados continuam guardados e serão liberados assim que o pagamento for confirmado.</p>${waLinkMsg('21999153391','Olá! Quero regularizar a mensalidade para liberar o acesso ao sistema.','Falar no WhatsApp')}</div>`;
+}
+function avisoVencimento(){
+  if(S.user?.role!=='admin'||!S.assin)return '';
+  const left=diasEntre(today(),S.assin.vencimento);
+  if(left<0||left>5)return '';
+  const quando=left===0?'hoje':`em ${left} ${left===1?'dia':'dias'}`;
+  return `<div class="card" style="border-color:var(--gold);margin-bottom:16px"><b class="gold">Mensalidade vence ${quando} (${fmtD(S.assin.vencimento)})</b><div class="mut" style="margin:6px 0 10px">Para renovar o acesso, fale com a ERREJOTA antes do vencimento.</div>${waLinkMsg('21999153391','Olá! Quero renovar a mensalidade do sistema da barbearia.','Falar no WhatsApp')}</div>`;
 }
 function row(a,showBarber){
   const sv=a.services||{}, cl=a.clients||{}, [lab,col]=ST[a.status];
@@ -741,7 +752,8 @@ function render(){
   side.innerHTML=`<img src="logo.png" alt="ERREJOTA" style="width:150px;margin:0 0 14px">${items}<div style="flex:1"></div><div class="mut" style="padding:0 12px 8px">${esc(S.user.nome)}</div><button onclick="logout()">Sair</button>`;
   nav.innerHTML=items+`<button onclick="logout()">Sair</button>`;
   const avisoInstalacao=S.installNotice&&S.user.role==='cliente'?`<div class="card row" style="border-color:var(--gold);justify-content:space-between"><div style="flex:1;min-width:180px"><b class="gold">Instale o aplicativo da ERREJOTA</b><div class="mut">Acesse seus horários mais rapidamente pela tela inicial do celular.</div></div><button class="p" onclick="instalarApp()">Instalar</button><button onclick="dispensarInstalacao()" aria-label="Fechar aviso">Agora não</button></div>`:'';
-  app.innerHTML=`<div class="tela-topo"><img src="logo.png" alt="ERREJOTA Barbearia" class="tela-logo"><span class="mut">· ${esc(S.user.nome)}</span></div>`+avisoInstalacao+V[S.tab]();
+  if(S.assin&&diasEntre(today(),S.assin.vencimento)<0){app.innerHTML=telaSuspensa();return}
+  app.innerHTML=`<div class="tela-topo"><img src="logo.png" alt="ERREJOTA Barbearia" class="tela-logo"><span class="mut">· ${esc(S.user.nome)}</span></div>`+avisoVencimento()+avisoInstalacao+V[S.tab]();
 }
 
 render();
